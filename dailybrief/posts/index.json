@@ -1,13 +1,4 @@
 [
- {
-  "slug": "maze",
-  "title": "War Against Bots",
-  "date": "2026-11-20",
-  "summary": "I built a maze that traps bots trying to steal my .env."
-
- }
-]
-[
   {
     "slug": "hello-world",
     "title": "Hello, world",
@@ -19,5 +10,11 @@
     "title": "What's new?",
     "date": "2026-11-19",
     "summary": "An update on Dalil and how I feel about it."
+  },
+  {
+    "slug": "maze",
+    "title": "War Against Bots",
+    "date": "2026-11-20",
+    "summary": "I built a maze that traps bots trying to steal my .env."
   }
 ]
