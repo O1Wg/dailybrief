@@ -25,6 +25,21 @@
     "POLICY_BAD_BOTS": "block",
     "POLICY_AI_CRAWLERS": "block",
     "POLICY_AUTOMATION": "allow"
+  },
+
+  // Pull-request builds run `npx wrangler preview`, which REQUIRES this block. Previews do not
+  // inherit the settings above, so the ledger binding and the policy are repeated. Each preview
+  // gets its own empty ledger, so preview traffic never mixes with the real counts.
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "LEDGER", "class_name": "BotLedger" }]
+    },
+    "vars": {
+      "SITE_ORIGIN": "https://dailybrief.cc",
+      "POLICY_BAD_BOTS": "block",
+      "POLICY_AI_CRAWLERS": "block",
+      "POLICY_AUTOMATION": "allow"
+    }
   }
 
   // Secrets are NOT stored here. Set them once with:
