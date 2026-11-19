@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About this site · The-Daily-Brief</title>
+  <meta name="description" content="The-Daily-Brief is a small, independent blog: short, plain-text writing with no trackers, no pop-ups and no noise.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://dailybrief.cc/about/">
+  <link rel="alternate" type="application/rss+xml" title="The-Daily-Brief" href="/feed.xml">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme.js"></script>
+</head>
+<body data-page="about">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <a class="brand" href="/">The-Daily-Brief</a>
+    <nav aria-label="Main">
+      <ul class="nav">
+        <li><a href="/">home</a></li>
+        <li><a href="/archive/">archive</a></li>
+        <li><a href="/about/" aria-current="page">about</a></li>
+        <li><a href="/feed.xml">rss</a></li>
+        <li><button id="theme-toggle" type="button" aria-label="Switch between dark and light theme">theme</button></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <article class="prose">
+      <h1 class="article-title">About this site</h1>
+      <p>The-Daily-Brief is a small, independent blog: short, plain-text writing with no trackers, no pop-ups and no noise. Written by Quarko.</p>
+
+      <h2>How it works</h2>
+      <p>The posts are plain Markdown files in a git repository. The site is static files served from Cloudflare, with a small Worker in front that adds security headers and keeps bad robots out. There are no cookies, no ad networks and no analytics scripts.</p>
+
+      <h2>Robots and crawlers</h2>
+      <p>Search engines and link previews are welcome, and <a href="/robots.txt">robots.txt</a> says which places to skip. AI-training crawlers are not welcome. Some addresses on this site exist only to catch robots that ignore the rules: a person never sees them and never needs them. Robots that wander in are counted, slowed down and sent in circles.</p>
+      <p>The totals are public on the <a href="/bots/">bot report</a>. It stores no IP addresses, only anonymous hashes that expire.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <span class="who">The-Daily-Brief</span>
+    <span><a href="/bots/">bot report</a> · <a href="/feed.xml">rss</a></span>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

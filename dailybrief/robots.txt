@@ -1,0 +1,31 @@
+# The-Daily-Brief robots policy.
+# Search engines and link previews are welcome. Please stay out of the paths below.
+# (Some of these are traps: a crawler that ignores this file ends up in a maze.)
+
+User-agent: *
+Disallow: /drafts/
+Disallow: /internal/
+Disallow: /private/
+Disallow: /backup/
+
+# AI-training crawlers are not welcome. The Worker also blocks them by User-Agent.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: Claude-Web
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: Meta-ExternalAgent
+User-agent: FacebookBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: cohere-ai
+User-agent: Diffbot
+User-agent: ImagesiftBot
+User-agent: omgilibot
+User-agent: Timpibot
+User-agent: PetalBot
+Disallow: /
+
+Sitemap: https://dailybrief.cc/sitemap.xml
