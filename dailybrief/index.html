@@ -3,23 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Daily Brief</title>
-  <meta name="description" content="Daily Brief, a personal blog.">
-  <link rel="stylesheet" href="style.css">
+  <title>The-Daily-Brief</title>
+  <meta name="description" content="Thoughts, stories and ideas.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://dailybrief.cc/">
+  <link rel="alternate" type="application/rss+xml" title="The-Daily-Brief" href="/feed.xml">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:site_name" content="The-Daily-Brief">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="The-Daily-Brief">
+  <meta property="og:description" content="Thoughts, stories and ideas.">
+  <meta property="og:url" content="https://dailybrief.cc/">
+  <meta name="twitter:card" content="summary">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme.js"></script>
 </head>
-<body>
+<body data-page="home">
+  <a class="skip" href="#main">Skip to content</a>
+
   <header class="site-header">
-    <a class="brand" href="/">Daily Brief</a>
-    <button id="theme-toggle" type="button" aria-label="Toggle dark mode">Theme</button>
+    <a class="brand" href="/">The-Daily-Brief</a>
+    <nav aria-label="Main">
+      <ul class="nav">
+        <li><a href="/" aria-current="page">home</a></li>
+        <li><a href="/archive/">archive</a></li>
+        <li><a href="/about/">about</a></li>
+        <li><a href="/feed.xml">rss</a></li>
+        <li><button id="theme-toggle" type="button" aria-label="Switch between dark and light theme">theme</button></li>
+      </ul>
+    </nav>
   </header>
 
-  <main>
-    <h1 class="page-title">Latest posts</h1>
-    <ul id="post-list" class="post-list"><li>Loading…</li></ul>
+  <main id="main">
+    <p class="prompt">$ cat intro.txt</p>
+    <h1 class="intro" dir="auto">Thoughts, stories and ideas.</h1>
+
+    <h2 class="section-title">latest</h2>
+    <ul id="post-list" class="post-list"><li class="post-row">loading…</li></ul>
+    <p id="more" class="more" hidden><a href="/archive/">all posts →</a></p>
+    <noscript><p class="note">JavaScript is off, so the list can't load. Follow the <a href="/feed.xml">RSS feed</a> instead.</p></noscript>
   </main>
 
-  <footer class="site-footer">dailybrief.cc</footer>
-  <script src="app.js"></script>
-  <script>renderHome();</script>
+  <footer class="site-footer">
+    <span class="who">The-Daily-Brief</span>
+    <span><a href="/bots/">bot report</a> · <a href="/feed.xml">rss</a></span>
+  </footer>
+
+  <script src="/app.js" defer></script>
 </body>
 </html>
