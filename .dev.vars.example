@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars for local development (.dev.vars is ignored by git).
+# In production, set real secrets with `npx wrangler secret put NAME` instead.
+STATS_PASSWORD=pick-a-long-random-password
+# HASH_SALT=any-long-random-string
+# OWNER_IPS=127.0.0.1,::1
+# LOG_DECISIONS=1

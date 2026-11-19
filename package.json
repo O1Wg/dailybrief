@@ -1,0 +1,12 @@
+{
+  "name": "the-daily-brief",
+  "private": true,
+  "type": "module",
+  "description": "A tiny Markdown blog on Cloudflare Workers, guarded by a bot-trapping front door.",
+  "scripts": {
+    "dev": "npx --yes wrangler@4 dev",
+    "deploy": "npx --yes wrangler@4 deploy",
+    "test": "node --test \"test/*.test.js\"",
+    "smoke": "node scripts/smoke.mjs http://127.0.0.1:8787"
+  }
+}

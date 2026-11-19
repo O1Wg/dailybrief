@@ -1,7 +1,49 @@
 {
   "name": "the-daily-brief",
+  "main": "src/worker.js",
   "compatibility_date": "2026-11-19",
+
+  // The static site. run_worker_first sends EVERY request through src/worker.js before any
+  // file is served, which is what lets the Worker judge, block, trap and count visitors.
   "assets": {
-    "directory": "./dailybrief"
+    "directory": "./dailybrief",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "404-page"
+  },
+
+  // The ledger: a small SQLite database (a Durable Object) that counts bots and keeps the ban list.
+  // SQLite-backed Durable Objects are available on the free plan.
+  "durable_objects": {
+    "bindings": [{ "name": "LEDGER", "class_name": "BotLedger" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BotLedger"] }],
+
+  // Policy. Values: "block" (403), "maze" (send it into the maze) or "allow" (only count it).
+  "vars": {
+    "SITE_ORIGIN": "https://dailybrief.cc",
+    "POLICY_BAD_BOTS": "block",
+    "POLICY_AI_CRAWLERS": "block",
+    "POLICY_AUTOMATION": "allow"
+  },
+
+  // Pull-request builds run `npx wrangler preview`, which REQUIRES this block. Previews do not
+  // inherit the settings above, so the ledger binding and the policy are repeated. Each preview
+  // gets its own empty ledger, so preview traffic never mixes with the real counts.
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "LEDGER", "class_name": "BotLedger" }]
+    },
+    "vars": {
+      "SITE_ORIGIN": "https://dailybrief.cc",
+      "POLICY_BAD_BOTS": "block",
+      "POLICY_AI_CRAWLERS": "block",
+      "POLICY_AUTOMATION": "allow"
+    }
   }
+
+  // Secrets are NOT stored here. Set them once with:
+  //   npx wrangler secret put STATS_PASSWORD   (opens /bots/admin; the admin page stays off without it)
+  //   npx wrangler secret put HASH_SALT        (optional: otherwise the ledger generates its own)
+  //   npx wrangler secret put OWNER_IPS        (optional: your own IPs, e.g. "203.0.113.7,2001:db8::1")
 }
