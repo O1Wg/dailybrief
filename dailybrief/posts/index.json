@@ -4,5 +4,11 @@
     "title": "Hello, world",
     "date": "2026-11-19",
     "summary": "The first post on the new Daily Brief."
+  },
+  {
+    "slug": "dalil",
+    "title": "What's new?",
+    "date": "2026-11-19",
+    "summary": "An update on Dalil and how I feel about it."
   }
 ]
