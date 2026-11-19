@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { renderFeed, renderSitemap, trapMarkup, validatePosts } from "../src/content.js";
+import { MAZE_PREFIXES, RESERVED_SLUGS, getConfig } from "../src/config.js";
+
+const real = JSON.parse(await readFile(new URL("../dailybrief/posts/index.json", import.meta.url), "utf8"));
+
+test("the real posts/index.json is valid, and every post has its Markdown file", async () => {
+  const posts = validatePosts(real);
+  assert.equal(posts.length, real.length, "an entry in posts/index.json is invalid (slug, date or title)");
+  for (const p of posts) {
+    const md = await readFile(new URL(`../dailybrief/posts/${p.slug}.md`, import.meta.url), "utf8");
+    assert.ok(md.length > 0, `${p.slug}.md is empty`);
+  }
+});
+
+test("no post may use a reserved slug (those are real pages or traps)", () => {
+  for (const p of real) assert.ok(!RESERVED_SLUGS.has(p.slug), `"${p.slug}" is reserved`);
+  for (const prefix of MAZE_PREFIXES) assert.ok(RESERVED_SLUGS.has(prefix.replaceAll("/", "")), `${prefix} must be reserved`);
+});
+
+test("validatePosts drops bad entries instead of trusting them, and sorts newest first", () => {
+  const posts = validatePosts([
+    { slug: "ok-one", title: "One", date: "2026-01-01", summary: "s" },
+    { slug: "Bad Slug", title: "x", date: "2026-01-01" },
+    { slug: "../etc", title: "x", date: "2026-01-01" },
+    { slug: "about", title: "reserved", date: "2026-01-01" },
+    { slug: "no-date", title: "x" },
+    { slug: "bad-date", title: "x", date: "2026-13-45" },
+    { slug: "ok-two", title: "Two", date: "2026-06-01" },
+    { slug: "long-title", title: "x".repeat(300), date: "2026-01-01" },
+    null, 42, "string",
+  ]);
+  assert.deepEqual(posts.map((p) => p.slug), ["ok-two", "ok-one"]);
+  assert.deepEqual(validatePosts({ not: "a list" }), []);
+});
+
+test("the RSS feed is escaped, absolute and in the right order", () => {
+  const xml = renderFeed(validatePosts([
+    { slug: "a", title: "Fish & <Chips>", date: "2026-11-19", summary: "5 > 3 & \"quotes\"" },
+    { slug: "b", title: "Older", date: "2026-10-01" },
+  ]), "https://dailybrief.cc");
+  assert.ok(xml.includes("Fish &amp; &lt;Chips&gt;"));
+  assert.ok(xml.includes("5 &gt; 3 &amp; &quot;quotes&quot;"));
+  assert.ok(!xml.includes("<Chips>"));
+  assert.ok(xml.includes("<link>https://dailybrief.cc/a/</link>"));
+  assert.ok(xml.includes("Thu, 19 Nov 2026 00:00:00 GMT"));
+  assert.ok(xml.indexOf("/a/") < xml.indexOf("/b/"));
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>/);
+});
+
+test("the sitemap lists the pages and every post", () => {
+  const xml = renderSitemap(validatePosts(real), "https://dailybrief.cc");
+  for (const u of ["/", "/archive/", "/about/", ...real.map((p) => `/${p.slug}/`)]) assert.ok(xml.includes(`<loc>https://dailybrief.cc${u}</loc>`), u);
+  assert.ok(!xml.includes("/drafts/") && !xml.includes("/bots"), "traps and the report must not be in the sitemap");
+});
+
+test("the trap markup is invisible to people and points only at maze entrances", () => {
+  const html = trapMarkup();
+  assert.match(html, /<div hidden aria-hidden="true">/);
+  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(hrefs.length >= MAZE_PREFIXES.length);
+  for (const h of hrefs) assert.ok(MAZE_PREFIXES.some((p) => h.startsWith(p)), `${h} is not a maze entrance`);
+  assert.ok(html.includes('rel="nofollow noindex"'));
+  assert.ok(html.includes('tabindex="-1"'), "must not be reachable by keyboard");
+  assert.ok(!/<script|style=|onclick/i.test(html), "must not need inline script or style");
+});
+
+test("robots.txt disallows every maze entrance and the AI crawlers", async () => {
+  const robots = await readFile(new URL("../dailybrief/robots.txt", import.meta.url), "utf8");
+  for (const p of MAZE_PREFIXES) assert.ok(robots.includes(`Disallow: ${p}`), `robots.txt must disallow ${p}`);
+  for (const bot of ["GPTBot", "ClaudeBot", "CCBot", "Bytespider", "Google-Extended"]) assert.ok(robots.includes(`User-agent: ${bot}`), bot);
+  assert.ok(!/Disallow:\s*\/\s*$/m.test(robots.split(/^User-agent: \*$/m)[1].split(/\n\s*\n/)[0]), "the * group must not block the whole site");
+  assert.ok(robots.includes("Sitemap: https://dailybrief.cc/sitemap.xml"));
+});
+
+test("getConfig: safe defaults, and a bad setting falls back instead of breaking", () => {
+  const d = getConfig({});
+  assert.deepEqual([d.badBots, d.aiCrawlers, d.automation], ["block", "block", "allow"]);
+  assert.equal(d.origin, "https://dailybrief.cc");
+  const c = getConfig({ POLICY_BAD_BOTS: "maze", POLICY_AI_CRAWLERS: "nonsense", POLICY_AUTOMATION: "block", SITE_ORIGIN: "http://evil.example", OWNER_IPS: " 1.2.3.4 , ::1 " });
+  assert.deepEqual([c.badBots, c.aiCrawlers, c.automation], ["maze", "block", "block"]);
+  assert.equal(c.origin, "https://dailybrief.cc", "a non-https origin is refused");
+  assert.deepEqual(c.ownerIps, ["1.2.3.4", "::1"]);
+  assert.equal(getConfig({ SITE_ORIGIN: "https://example.org/some/path" }).origin, "https://example.org");
+});
