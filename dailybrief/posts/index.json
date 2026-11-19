@@ -1,4 +1,13 @@
 [
+ {
+  "slug": "maze",
+  "title": "War Against Bots",
+  "date": "2026-11-20",
+  "summary": "I built a maze that traps bots trying to steal my .env."
+
+ }
+]
+[
   {
     "slug": "hello-world",
     "title": "Hello, world",
