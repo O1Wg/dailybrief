@@ -10,6 +10,7 @@ export const SITE_CSP = [
   "script-src 'self'",           // ... then allow scripts only from our own files
   "style-src 'self'",
   "img-src 'self'",
+  "media-src 'self'",           // the background video
   "font-src 'self'",
   "connect-src 'self'",          // fetch() may only talk to us
   "manifest-src 'self'",
