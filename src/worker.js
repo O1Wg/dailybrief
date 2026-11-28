@@ -20,6 +20,7 @@ import { applySecurityHeaders, secure, DECOY_CSP } from "./security.js";
 import { FixedWindowLimiter, TokenBucket } from "./limiter.js";
 import { ipKey, makeHasher, parseBasicAuth, safeEqual, sleep } from "./util.js";
 import { buildRewriter, loadPosts, renderFeed, renderSitemap, SLUG_RE } from "./content.js";
+import { withByteRanges } from "./range.js";
 import { renderAdminPage, renderStatsPage, summarize } from "./pages.js";
 
 export { BotLedger }; // Cloudflare finds the Durable Object class through this export
@@ -289,6 +290,9 @@ async function serve(request, env, ctx, cfg, url, verdict, key) {
   const wanted = new Headers(request.headers);
   wanted.delete("accept-encoding");
   const asset = await env.ASSETS.fetch(new Request(request.url, { method: method, headers: wanted }));
+  if ((method === "GET" || method === "HEAD") && path.startsWith("/media/")) {
+    return secure(await withByteRanges(asset, request.headers.get("range"))); // the background video needs byte ranges (Safari, looping)
+  }
   const type = asset.headers.get("content-type") || "";
   if (method === "GET" && type.includes("text/html") && (asset.status === 200 || asset.status === 404)) {
     const res = secure(buildRewriter({ origin: cfg.origin }).transform(asset));

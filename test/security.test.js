@@ -9,6 +9,7 @@ test("the site policy is a strict whitelist: no inline code, no eval, no wildcar
   assert.ok(!/unsafe-inline|unsafe-eval|\*|data:|http:/.test(SITE_CSP), SITE_CSP);
   assert.equal(directive(SITE_CSP, "default-src"), "default-src 'none'");
   assert.equal(directive(SITE_CSP, "script-src"), "script-src 'self'");
+  assert.equal(directive(SITE_CSP, "media-src"), "media-src 'self'");
   assert.equal(directive(SITE_CSP, "frame-ancestors"), "frame-ancestors 'none'");
   assert.equal(directive(SITE_CSP, "object-src"), "object-src 'none'");
   assert.equal(directive(SITE_CSP, "base-uri"), "base-uri 'none'");
