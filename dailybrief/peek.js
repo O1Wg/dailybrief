@@ -1,0 +1,46 @@
+// A small, dim, looping video of a window at night, top-left, behind the page (dark theme only).
+// Not loaded on small screens or when Data Saver is on. If the visitor asked for less motion,
+// a still frame is shown instead of the video. Everything comes from this site (see media-src in the CSP).
+(function () {
+  "use strict";
+
+  var conn = navigator.connection;
+  if (conn && conn.saveData) return;
+  if (!window.matchMedia("(min-width: 900px)").matches) return;
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var box = document.createElement("div");
+  box.className = reduced ? "peek peek-still" : "peek";
+  box.setAttribute("aria-hidden", "true");
+  document.body.insertBefore(box, document.body.firstChild);
+  if (reduced) return;
+
+  var video = document.createElement("video");
+  video.muted = true;
+  video.defaultMuted = true;
+  video.setAttribute("muted", "");          // some browsers only honour the attribute, and autoplay needs it
+  video.loop = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.preload = "metadata";
+  video.tabIndex = -1;
+  video.disablePictureInPicture = true;
+  video.poster = "/media/peek-poster.jpg";
+  [["/media/peek.mp4", "video/mp4"], ["/media/peek.webm", "video/webm"]].forEach(function (s) {
+    var el = document.createElement("source");
+    el.src = s[0];
+    el.type = s[1];
+    video.appendChild(el);
+  });
+  box.appendChild(video);
+
+  // Only play while it can be seen: not in a hidden tab, and not in the light theme (where it is hidden).
+  function play() { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+  function sync() {
+    if (document.hidden || document.documentElement.dataset.theme === "light") video.pause();
+    else play();
+  }
+  document.addEventListener("visibilitychange", sync);
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  sync();
+})();
