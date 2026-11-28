@@ -283,3 +283,25 @@ table.data th { color: var(--muted); font-weight: 400; }
   body { font-size: 14px; }
   .post-row { flex-direction: column; gap: 0; }
 }
+
+/* ---------- background video (dark theme only) ---------- */
+/* A small, dim loop of a window at night, top-left, behind everything. peek.js adds it on wide screens.
+   "screen" blending makes the video's black see-through on the dark page; it is hidden in the light theme. */
+.peek {
+  position: fixed;
+  top: clamp(6px, 3vh, 36px);
+  left: clamp(6px, 2vw, 28px);
+  width: 600px;
+  max-width: 92vw;
+  aspect-ratio: 4 / 3;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.6;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+          mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+}
+.peek video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.peek-still { background: url("/media/peek-poster.jpg") center / cover no-repeat; }
+:root[data-theme="light"] .peek { display: none; }
+.site-header, main, .site-footer { position: relative; z-index: 1; }
