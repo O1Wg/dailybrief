@@ -1,12 +1,12 @@
 // A small, dim, looping video of a window at night, top-left, behind the page (dark theme only).
-// Not loaded on small screens or when Data Saver is on. If the visitor asked for less motion,
+// Not loaded unless the window is 1200px or wider (so it fits beside the text column, never under it), or when Data Saver is on. If the visitor asked for less motion,
 // a still frame is shown instead of the video. Everything comes from this site (see media-src in the CSP).
 (function () {
   "use strict";
 
   var conn = navigator.connection;
   if (conn && conn.saveData) return;
-  if (!window.matchMedia("(min-width: 900px)").matches) return;
+  if (!window.matchMedia("(min-width: 1200px)").matches) return;
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   var box = document.createElement("div");

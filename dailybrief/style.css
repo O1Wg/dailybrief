@@ -291,8 +291,9 @@ table.data th { color: var(--muted); font-weight: 400; }
   position: fixed;
   top: clamp(6px, 3vh, 36px);
   left: clamp(6px, 2vw, 28px);
-  width: 600px;
-  max-width: 92vw;
+  /* as wide as the empty space left of the 660px text column (minus a gap), never more than 420px,
+     so it never sits under the words. peek.js only adds it when the window is at least 1200px wide. */
+  width: min(420px, calc((100vw - 660px) / 2 - 60px));
   aspect-ratio: 4 / 3;
   z-index: 0;
   pointer-events: none;
