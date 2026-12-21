@@ -1,4 +1,4 @@
-This is the first post on Daily Brief. Replace it with your own writing.
+This is the first post on Daily Brief.
 
 ## How posts work
 
