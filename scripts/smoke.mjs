@@ -55,6 +55,9 @@ section("1. normal visitors get the real site, fast, with every security header"
   const r = await get("/");
   check("home page is 200 HTML", r.status === 200 && /text\/html/.test(r.h("content-type")));
   check("it is the real page (post list container, terminal theme)", r.text.includes('id="post-list"') && r.text.includes("cat intro.txt"));
+  check("the post list is already in the page", /<ul id="post-list" class="post-list"><li class="post-row"><time /.test(r.text) && !r.text.includes("loading…") && !r.text.includes("JavaScript is off"));
+  const again = await get("/", { headers: { ...BROWSER, "if-none-match": r.h("etag") || '"any"' } });
+  check("a repeat visit gets the page again, never an old list (no ETag, no 304)", !r.h("etag") && again.status === 200 && /no-cache/.test(r.h("cache-control") || ""), `${again.status} ${r.h("etag")}`);
   check("humans are not slowed down (no tarpit)", r.ms < 500, `${r.ms.toFixed(0)} ms`);
   check("Content-Security-Policy is exactly the strict policy", r.h("content-security-policy") === SITE_CSP, r.h("content-security-policy"));
   for (const [name, expect] of [
@@ -85,7 +88,8 @@ section("2. clean URLs, share tags, redirects, 404, feeds");
   check("canonical URL uses the configured origin", post.text.includes('href="https://dailybrief.cc/dalil/"'));
   check("og:title and og:description filled in", /property="og:title" content="What(&#39;|')s new\?"/.test(post.text) && post.text.includes("An update on Dalil"));
   check("the text shows without JavaScript, so the 'JavaScript is off' note is gone", !post.text.includes("JavaScript is off"));
-  const everyPost = await Promise.all(JSON.parse((await get("/posts/index.json")).text).map((p) => get(`/${p.slug}/`)));
+  const list = JSON.parse((await get("/posts/index.json")).text);
+  const everyPost = await Promise.all(list.map((p) => get(`/${p.slug}/`)));
   const empty = everyPost.filter((p) => p.status !== 200 || p.text.includes("loading…") || !/<div class="prose" dir="auto"><\w/.test(p.text));
   check("every post arrives with its text already in the page", everyPost.length > 0 && empty.length === 0, `${empty.length} of ${everyPost.length} without text`);
   check("post page: no ETag (the body differs per post), no-cache", !post.h("etag") && /no-cache/.test(post.h("cache-control") || ""));
@@ -112,6 +116,7 @@ section("2. clean URLs, share tags, redirects, 404, feeds");
   check("/about/ is served", about.status === 200 && about.text.includes("About this site"));
   const archive = await get("/archive/");
   check("/archive/ is served", archive.status === 200 && archive.text.includes('id="archive"'));
+  check("/archive/ arrives with every post in it, and no ETag", list.every((p) => archive.text.includes(`<a href="/${p.slug}/"`)) && !archive.text.includes("loading…") && !archive.h("etag"));
 }
 
 // ------------------------------------------------------------------------------------------

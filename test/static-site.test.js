@@ -76,6 +76,13 @@ test("the post template carries the tags the Worker fills in", async () => {
   }
 });
 
+test("the home page and the archive keep the places the Worker fills with posts", async () => {
+  const home = await readFile(new URL("index.html", root), "utf8");
+  assert.match(home, /<ul id="post-list"/);
+  assert.match(home, /<p id="more"[^>]*\shidden>/);
+  assert.match(await readFile(new URL("archive/index.html", root), "utf8"), /<div id="archive">/);
+});
+
 test("all internal links start with a slash (they work from any page)", async () => {
   for (const f of htmlFiles) {
     const html = await readFile(f, "utf8");

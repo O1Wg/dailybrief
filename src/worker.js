@@ -5,8 +5,8 @@
 //                          decoy page · maze page · 403 · real page ◄────┘
 //
 // Design rules:
-//  1. FAIL OPEN. If anything in the defense breaks, visitors still get the site (see the
-//     try/catch in `fetch`). A bug in the guard must never lock the owner out.
+//  1. FAIL OPEN. If anything in the defense breaks, visitors still get the site (see
+//     `failOpen`). A bug in the guard must never lock the owner out.
 //  2. Humans never wait for the notebook. Writing to the ledger happens in the background
 //     (ctx.waitUntil) after the response is on its way.
 //  3. Cheap checks first (method, pattern matching, in-memory counters), storage last.
@@ -43,14 +43,28 @@ export default {
       return await handle(request, env, ctx);
     } catch (err) {
       console.error("defense error, failing open:", err && err.stack ? err.stack : err);
-      try {
-        return secure(await env.ASSETS.fetch(request));
-      } catch {
-        return reply(500, "Something went wrong.\n");
-      }
+      return failOpen(request, env, ctx);
     }
   },
 };
+
+/**
+ * The guard broke: serve the site without it. The page still goes through `serve`, because that is
+ * what puts the posts in it. If that fails too, hand out the plain file.
+ */
+async function failOpen(request, env, ctx) {
+  try {
+    const unjudged = { kind: "unjudged" }; // no verdict, so the visit is served but not counted
+    return await serve(request, env, ctx, getConfig(env), new URL(request.url), unjudged, "unjudged");
+  } catch (err) {
+    console.error("could not build the page, sending the plain file:", err && err.stack ? err.stack : err);
+  }
+  try {
+    return secure(await env.ASSETS.fetch(request));
+  } catch {
+    return reply(500, "Something went wrong.\n");
+  }
+}
 
 // ---- small helpers --------------------------------------------------------------------------
 
@@ -266,21 +280,23 @@ async function serve(request, env, ctx, cfg, url, verdict, key) {
   if (path === "/bots.json") return botReport(env, method, true);
   if (path === "/bots/admin") return botAdmin(request, env, key);
 
+  const readAsset = (name) => env.ASSETS.fetch(new Request(new URL(name, request.url))); // no client headers on purpose
+
+  // The home page and the archive, with their post lists filled in.
+  if (path === "/" || path === "/archive/") {
+    const [shell, posts] = await Promise.all([readAsset(path), loadPosts(env, request.url)]);
+    if (shell.ok) return finishPage(fillPage(shell, { origin: cfg.origin, posts }), ctx, env, verdict, method);
+  }
+
   // Clean post URLs: /dalil/ is served from the one template at /post/, with its own tags and text filled in.
   const m = path.match(/^\/([a-z0-9-]{1,80})\/?$/);
   if (m && !RESERVED_SLUGS.has(m[1])) {
     const posts = await loadPosts(env, request.url);
     const post = posts.find((p) => p.slug === m[1]);
     if (post) {
-      const readAsset = (name) => env.ASSETS.fetch(new Request(new URL(name, request.url))); // no client headers on purpose
       const [shell, text] = await Promise.all([readAsset("/post/"), readAsset(`/posts/${post.slug}.md`)]);
       if (shell.ok && text.ok) { // a post whose file is missing falls through to the 404 page
-        const res = secure(buildRewriter({ origin: cfg.origin, post, source: await text.text() }).transform(shell));
-        res.headers.delete("etag");           // the body changes per post, so the template's ETag would lie
-        res.headers.delete("last-modified");
-        res.headers.delete("content-length"); // the rewritten body has a different length
-        res.headers.set("Cache-Control", "no-cache");
-        return finishPage(res, ctx, env, verdict, method);
+        return finishPage(fillPage(shell, { origin: cfg.origin, post, source: await text.text() }), ctx, env, verdict, method);
       }
     }
   }
@@ -301,6 +317,16 @@ async function serve(request, env, ctx, cfg, url, verdict, key) {
     return finishPage(res, ctx, env, verdict, method);
   }
   return secure(asset);
+}
+
+/** Put posts into a template (see buildRewriter) and get the page ready to send. */
+function fillPage(shell, content) {
+  const res = secure(buildRewriter(content).transform(shell));
+  res.headers.delete("etag");           // the body changes with the posts, so the template's ETag would lie
+  res.headers.delete("last-modified");
+  res.headers.delete("content-length"); // the rewritten body has a different length
+  res.headers.set("Cache-Control", "no-cache");
+  return res;
 }
 
 /** Count a human page view (and nothing else about the visitor) when a normal page is served. */

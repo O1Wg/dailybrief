@@ -7,6 +7,7 @@ import { escapeHtml, escapeXml } from "./util.js";
 
 export const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HOME_POSTS = 10; // the home page lists this many, then links to the archive
 
 /** Keep only well-formed posts, newest first. A broken entry is skipped, never trusted. */
 export function validatePosts(list) {
@@ -46,6 +47,28 @@ export function renderPost(post, source) {
   return `<h1 class="article-title" dir="auto">${escapeHtml(post.title)}</h1>`
     + `<div class="article-meta"><time datetime="${date}">${date}</time></div>`
     + `<div class="prose" dir="auto">${markdown(source, post.title)}</div>`;
+}
+
+/** One line of a post list: the date and the linked title. */
+function postRow(post) {
+  const date = escapeHtml(post.date);
+  const summary = post.summary ? ` title="${escapeHtml(post.summary)}"` : "";
+  return `<li class="post-row"><time datetime="${date}">${date}</time>`
+    + `<a href="/${post.slug}/" dir="auto"${summary}>${escapeHtml(post.title)}</a></li>`;
+}
+
+/** The list on the home page: the newest posts. */
+export function renderLatest(posts) {
+  if (!posts.length) return '<li class="post-row">No posts yet.</li>';
+  return posts.slice(0, HOME_POSTS).map(postRow).join("");
+}
+
+/** The archive: every post under its year. `posts` is already sorted newest first (validatePosts). */
+export function renderArchive(posts) {
+  if (!posts.length) return "No posts yet.";
+  const years = [...new Set(posts.map((p) => p.date.slice(0, 4)))];
+  return years.map((year) => `<h2 class="year-title">${year}</h2>`
+    + `<ul class="post-list">${posts.filter((p) => p.date.startsWith(year)).map(postRow).join("")}</ul>`).join("");
 }
 
 export function renderFeed(posts, origin) {
@@ -106,9 +129,14 @@ export function trapMarkup() {
  * It always adds the trap links. For a post it also fills in the title, description and
  * share-card tags, so a link pasted into Discord/WhatsApp/X shows the right preview, and
  * the text itself (`source`, the Markdown file), so there is nothing left to load.
+ * With `posts` it fills in the lists of the home page and the archive.
+ *
+ * The HTML is made before the page starts streaming: a bug then ends in `failOpen` (worker.js),
+ * not in half a page.
  */
-export function buildRewriter({ origin, post = null, source = "" }) {
+export function buildRewriter({ origin, post = null, source = "", posts = null }) {
   const rewriter = new HTMLRewriter();
+  const fill = (html) => ({ element(el) { el.setInnerContent(html, { html: true }); } });
   if (post) {
     const title = `${post.title} · ${SITE_NAME}`;
     const description = post.summary || post.title;
@@ -121,9 +149,14 @@ export function buildRewriter({ origin, post = null, source = "" }) {
       .on('meta[property="og:title"]', setAttr("content", post.title))
       .on('meta[property="og:description"]', setAttr("content", description))
       .on('meta[property="og:url"]', setAttr("content", url))
-      .on("#post", { element(el) { el.setInnerContent(renderPost(post, source), { html: true }); } })
-      .on("#post-noscript", { element(el) { el.remove(); } }); // the text is there with or without JavaScript
+      .on("#post", fill(renderPost(post, source)));
   }
+  if (posts) {
+    rewriter.on("#post-list", fill(renderLatest(posts))).on("#archive", fill(renderArchive(posts)));
+    if (posts.length > HOME_POSTS) rewriter.on("#more", { element(el) { el.removeAttribute("hidden"); } });
+  }
+  // The posts are there with or without JavaScript, so the "JavaScript is off" notes go.
+  if (post || posts) rewriter.on("noscript", { element(el) { el.remove(); } });
   rewriter.on("body", { element(el) { el.append(trapMarkup(), { html: true }); } });
   return rewriter;
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { renderFeed, renderPost, renderSitemap, trapMarkup, validatePosts } from "../src/content.js";
+import { buildRewriter, renderArchive, renderFeed, renderLatest, renderPost, renderSitemap, trapMarkup, validatePosts } from "../src/content.js";
 import { MAZE_PREFIXES, RESERVED_SLUGS, getConfig } from "../src/config.js";
 
 const real = JSON.parse(await readFile(new URL("../dailybrief/posts/index.json", import.meta.url), "utf8"));
@@ -48,6 +48,40 @@ test("every real post has text to show, and needs nothing the security policy bl
     const html = renderPost(p, await readFile(new URL(`../dailybrief/posts/${p.slug}.md`, import.meta.url), "utf8"));
     assert.match(html, /<div class="prose" dir="auto"><(p|h\d|ul|ol|pre|blockquote)>/, p.slug);
     assert.ok(!/<script|<style|<[^>]+\s(style|on[a-z]+)=/i.test(html), p.slug);
+  }
+});
+
+const manyPosts = (n) => validatePosts(Array.from({ length: n }, (_, i) => ({ slug: `p${i}`, title: `Post ${i}`, date: `${2000 + i}-01-01` })));
+
+test("the home page lists the newest posts first, at most 10, with hostile text escaped", () => {
+  assert.equal(renderLatest(validatePosts([
+    { slug: "old", title: "Old", date: "2025-01-01" },
+    { slug: "new", title: `<b>"New"</b>`, date: "2026-01-01", summary: `a "quoted" <i>summary</i>` },
+  ])),
+  `<li class="post-row"><time datetime="2026-01-01">2026-01-01</time><a href="/new/" dir="auto" title="a &quot;quoted&quot; &lt;i&gt;summary&lt;/i&gt;">&lt;b&gt;&quot;New&quot;&lt;/b&gt;</a></li>`
+  + `<li class="post-row"><time datetime="2025-01-01">2025-01-01</time><a href="/old/" dir="auto">Old</a></li>`);
+  assert.deepEqual([3, 10, 11].map((n) => renderLatest(manyPosts(n)).match(/<li /g).length), [3, 10, 10]);
+  assert.equal(renderLatest([]), `<li class="post-row">No posts yet.</li>`);
+});
+
+test("the archive lists every post under its year, newest year first", () => {
+  const html = renderArchive(validatePosts([
+    { slug: "a", title: "A", date: "2025-03-01" }, { slug: "b", title: "B", date: "2026-02-01" }, { slug: "c", title: "C", date: "2026-01-01" },
+  ]));
+  assert.deepEqual([...html.matchAll(/<h2 class="year-title">(\d{4})<\/h2>|href="\/([a-z])\/"/g)].map((m) => m[1] || m[2]), ["2026", "b", "c", "2025", "a"]);
+  assert.equal(renderArchive(manyPosts(25)).match(/<li /g).length, 25, "the archive must not stop at 10");
+  assert.equal(renderArchive([]), "No posts yet.");
+});
+
+test("the 'all posts' link appears only when the home page cannot show every post", () => {
+  // HTMLRewriter exists only inside Cloudflare. This stand-in just remembers what would be changed.
+  globalThis.HTMLRewriter = class { changes = new Map(); on(selector, handler) { this.changes.set(selector, handler); return this; } };
+  try {
+    const showsLink = (n) => buildRewriter({ origin: "https://dailybrief.cc", posts: manyPosts(n) }).changes.has("#more");
+    assert.deepEqual([showsLink(10), showsLink(11)], [false, true]);
+    assert.ok(!buildRewriter({ origin: "https://dailybrief.cc" }).changes.has("noscript"), "a page without posts keeps its notes");
+  } finally {
+    delete globalThis.HTMLRewriter;
   }
 });
 
