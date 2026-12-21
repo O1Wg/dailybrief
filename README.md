@@ -45,22 +45,22 @@ node scripts/smoke.mjs http://127.0.0.1:8787
 
 ## Write a new post
 
-1. Create `dailybrief/posts/my-post.md` and write in Markdown. The file name is the slug:
-   lowercase letters, numbers and dashes only. It becomes `https://dailybrief.cc/my-post/`.
-2. Add an entry to `dailybrief/posts/index.json`:
+1. Start it with one command:
 
-   ```json
-   {
-     "slug": "my-post",
-     "title": "My post",
-     "date": "2026-11-20",
-     "summary": "One line used for link previews and the RSS feed."
-   }
+   ```powershell
+   npm run new -- "My post title"
    ```
 
-3. Run `npm test`. It checks that the entry is valid, that the file exists, and that the slug
+   This makes `dailybrief/posts/my-post-title.md` and adds an entry with today's date to
+   `dailybrief/posts/index.json`. The file name is also the web address: `https://dailybrief.cc/my-post-title/`.
+   A title with no a-z letters, such as an Arabic one, needs an address after it:
+   `npm run new -- "عنوان المقال" my-post`.
+2. Write the post in the `.md` file, in Markdown. Then fill in `summary` in `index.json`: one line,
+   used for link previews and the RSS feed.
+3. Run `npm test`. It checks that the entry is valid, that the file exists, and that the address
    is not a reserved name (`about`, `archive`, `bots`, `drafts` ... see `RESERVED_SLUGS` in `src/config.js`).
-4. Publish: `git add .`, `git commit -m "new post: my post"`, `git push`.
+4. Publish: `git add .`, `git commit -m "new post: my post"`, `git push`. There is no draft mode:
+   the post is public as soon as the site is deployed.
 
 The old links `post.html?p=my-post` still work: they redirect to `/my-post/`.
 
@@ -161,7 +161,7 @@ For floods, put Cloudflare's own rate limiting in front.
 dailybrief/        the public site (only files in here are served)
   index.html  archive/  about/  post/  404.html      pages (post/ is the template for every post)
   style.css  app.js  theme.js  peek.js  favicon.svg  robots.txt
-  media/           the background video (peek.js plays it)
+  media/           the background video (peek.js plays it), share.png (the picture on shared links)
   posts/           your writing: one .md file per post + index.json
 src/               the Worker (the guard). One file, one job:
   worker.js          the front door: runs every request through the steps above
@@ -173,6 +173,10 @@ src/               the Worker (the guard). One file, one job:
   pages.js           the /bots report          content.js  clean URLs, RSS, sitemap
   config.js          every setting and limit   markdown.js turns post text into HTML
   range.js           sends the video in pieces util.js     small shared helpers
-test/              unit tests (node --test)      scripts/smoke.mjs   end-to-end test
+test/              unit tests (node --test)
+scripts/           smoke.mjs     the end-to-end test
+                   new-post.mjs  starts a new post
+                   share.html    the drawing behind media/share.png
+.github/           runs the tests on GitHub for every pull request and every change to main
 wrangler.jsonc     Cloudflare config
 ```
