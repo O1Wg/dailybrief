@@ -283,6 +283,9 @@ hr { margin: 2.5rem 0; border: 0; border-top: 1px dashed var(--border); }
 .legend i { display: inline-block; width: 0.7em; height: 0.7em; margin-inline-end: 0.35em; }
 .legend .l-bots { background: var(--accent); }
 .legend .l-humans { background: var(--accent-dim); }
+/* --accent-dim is too pale for the bars on the light page (2.6:1; graphics need 3:1). */
+:root[data-theme="light"] .chart .bar-humans { fill: var(--fg-strong); }
+:root[data-theme="light"] .legend .l-humans { background: var(--fg-strong); }
 
 table.data { width: 100%; margin: 0.75rem 0 1.5rem; border-collapse: collapse; font-size: 13.5px; }
 table.data th, table.data td {
@@ -300,6 +303,8 @@ table.data th { color: var(--muted); font-weight: 400; }
 @media (max-width: 520px) {
   body { font-size: 14px; }
   .post-row { flex-direction: column; gap: 0; }
+  /* The chart shrinks to fit the screen and its text shrinks with it: 17px is drawn at about 10px. */
+  .chart .axis { font-size: 17px; }
 }
 
 /* ---------- background video (dark theme only) ---------- */
