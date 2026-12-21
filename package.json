@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npx --yes wrangler@4 dev",
     "deploy": "npx --yes wrangler@4 deploy",
+    "new": "node scripts/new-post.mjs",
     "test": "node --test \"test/*.test.js\"",
     "smoke": "node scripts/smoke.mjs http://127.0.0.1:8787"
   }
