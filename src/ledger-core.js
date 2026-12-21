@@ -52,6 +52,8 @@ export class LedgerCore {
     this.banThreshold = options.banThreshold ?? LIMITS.banThreshold;
     this.banMinutes = options.banMinutes ?? LIMITS.banMinutes;
     this.clientCount = 0;
+    this.unique = { bad: 0, good: 0, auto: 0 };
+    this.totals = {};
     this.topCounts = {};
     this.eventsSinceTrim = 0;
   }
@@ -87,8 +89,23 @@ export class LedgerCore {
     this.salt = salt;
     this.hash = makeHasher(salt);
 
-    this.clientCount = this.sql.exec(`SELECT COUNT(*) AS n FROM clients`).toArray()[0].n;
-    for (const r of this.sql.exec(`SELECT kind, COUNT(*) AS n FROM top GROUP BY kind`).toArray()) this.topCounts[r.kind] = r.n;
+    this.#recount();
+  }
+
+  /**
+   * Numbers kept in memory and updated with every event. Without them each look at the public
+   * report would read every stored robot, and the free plan allows only so many reads a day.
+   */
+  #recount() {
+    const c = this.sql.exec(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(is_bad), 0) AS bad, COALESCE(SUM(is_good), 0) AS good, COALESCE(SUM(is_auto), 0) AS auto
+       FROM clients`,
+    ).toArray()[0];
+    this.clientCount = c.n;
+    this.unique = { bad: c.bad, good: c.good, auto: c.auto };
+    const byKind = (query) => Object.fromEntries(this.sql.exec(query).toArray().map((r) => [r.kind, r.n]));
+    this.totals = byKind(`SELECT kind, SUM(n) AS n FROM daily GROUP BY kind`);
+    this.topCounts = byKind(`SELECT kind, COUNT(*) AS n FROM top GROUP BY kind`);
   }
 
   // ---- writing ----------------------------------------------------------------------------
@@ -96,7 +113,8 @@ export class LedgerCore {
   /**
    * Record one event. Returns { bannedUntil } when the client is (now) banned.
    * @param {{ kind: string, ip?: string, ua?: string, family?: string, path?: string, rule?: string,
-   *           weight?: number, country?: string, asn?: number, dropped?: number }} evt
+   *           weight?: number, country?: string, asn?: number, backlog?: Record<string, number> }} evt
+   *        backlog: earlier events that the Worker had no room to send one by one (kind -> how many)
    */
   async record(evt) {
     if (!evt || !KIND_SET.has(evt.kind)) return {};
@@ -104,9 +122,11 @@ export class LedgerCore {
     const day = isoDay(now);
     const kind = evt.kind;
 
-    this.#bumpDaily(day, kind, 1);
-    const dropped = Math.floor(Number(evt.dropped) || 0);
-    if (dropped > 0) this.#bumpDaily(day, "dropped", Math.min(dropped, 1_000_000));
+    const counts = { ...evt.backlog };
+    counts[kind] = (counts[kind] || 0) + 1;
+    for (const [k, n] of Object.entries(counts)) {
+      if (KIND_SET.has(k) && n > 0) this.#bumpDaily(day, k, Math.min(Math.floor(n), 1_000_000));
+    }
 
     // Humans: count only. We never learn anything about them.
     if (kind === "human" || !evt.ip) return {};
@@ -132,12 +152,13 @@ export class LedgerCore {
       `INSERT INTO daily (day, kind, n) VALUES (?, ?, ?) ON CONFLICT(day, kind) DO UPDATE SET n = n + excluded.n`,
       day, kind, by,
     );
+    this.totals[kind] = (this.totals[kind] || 0) + by;
   }
 
   async #touchClient(evt, kind, now) {
     const h = await this.hash(ipKey(evt.ip)); // the same key as the front door uses, or it would never find the ban
     const row = this.sql.exec(
-      `SELECT last_seen, strikes, bans, banned_until, is_bad FROM clients WHERE h = ?`, h,
+      `SELECT last_seen, strikes, bans, banned_until, is_bad, is_good, is_auto FROM clients WHERE h = ?`, h,
     ).toArray()[0];
 
     const weight = Math.max(0, Math.min(3, Math.floor(Number(evt.weight) || 0)));
@@ -156,6 +177,8 @@ export class LedgerCore {
     }
 
     const isBad = BAD_KINDS.has(kind) ? 1 : 0;
+    const isGood = kind === "good_bot" ? 1 : 0;
+    const isAuto = kind === "automation" ? 1 : 0;
     const newlyFlagged = isBad === 1 && !(row && row.is_bad);
 
     // Table full? Keep counting, but stop adding new clients (so no new bans either: fail open).
@@ -170,11 +193,14 @@ export class LedgerCore {
          is_bad = MAX(is_bad, excluded.is_bad), is_good = MAX(is_good, excluded.is_good), is_auto = MAX(is_auto, excluded.is_auto),
          country = COALESCE(excluded.country, country), asn = COALESCE(excluded.asn, asn)`,
       h, now, now, strikes, bans, bannedUntil,
-      isBad, kind === "good_bot" ? 1 : 0, kind === "automation" ? 1 : 0,
+      isBad, isGood, isAuto,
       evt.country ? cleanText(evt.country, 8) : null,
       Number.isFinite(Number(evt.asn)) && evt.asn ? Math.floor(Number(evt.asn)) : null,
     );
     if (!row) this.clientCount++;
+    if (newlyFlagged) this.unique.bad++;
+    if (isGood && !(row && row.is_good)) this.unique.good++;
+    if (isAuto && !(row && row.is_auto)) this.unique.auto++;
 
     return { h, newlyFlagged, bannedUntil: bannedUntil > now ? bannedUntil : 0 };
   }
@@ -218,9 +244,9 @@ export class LedgerCore {
     const now = this.now();
     const dayList = Array.from({ length: days }, (_, i) => isoDay(now - (days - 1 - i) * DAY_MS));
 
+    // "dropped": events that an earlier version lost under heavy load. Nothing adds to it any more.
     const empty = () => Object.fromEntries([...KINDS, "dropped"].map((k) => [k, 0]));
-    const totals = empty();
-    for (const r of this.sql.exec(`SELECT kind, SUM(n) AS n FROM daily GROUP BY kind`).toArray()) totals[r.kind] = r.n;
+    const totals = { ...empty(), ...this.totals };
 
     const perDay = Object.fromEntries(dayList.map((d) => [d, empty()]));
     for (const r of this.sql.exec(`SELECT day, kind, n FROM daily WHERE day >= ?`, dayList[0]).toArray()) {
@@ -228,17 +254,13 @@ export class LedgerCore {
     }
 
     const first = this.sql.exec(`SELECT MIN(day) AS d FROM daily`).toArray()[0];
-    const u = this.sql.exec(
-      `SELECT COALESCE(SUM(is_bad), 0) AS bad, COALESCE(SUM(is_good), 0) AS good, COALESCE(SUM(is_auto), 0) AS auto,
-              COALESCE(SUM(CASE WHEN banned_until > ? THEN 1 ELSE 0 END), 0) AS banned
-       FROM clients`, now,
-    ).toArray()[0];
+    const banned = this.sql.exec(`SELECT COUNT(*) AS n FROM clients WHERE banned_until > ?`, now).toArray()[0].n;
 
     return {
       generatedAt: now,
       since: (first && first.d) || isoDay(now),
       totals,
-      unique: { badBots: u.bad, goodBots: u.good, automation: u.auto, bannedNow: u.banned },
+      unique: { badBots: this.unique.bad, goodBots: this.unique.good, automation: this.unique.auto, bannedNow: banned },
       days: dayList.map((d) => ({ day: d, ...perDay[d] })),
     };
   }
@@ -280,8 +302,6 @@ export class LedgerCore {
         kind, kind, TOP_KEEP,
       );
     }
-    this.clientCount = this.sql.exec(`SELECT COUNT(*) AS n FROM clients`).toArray()[0].n;
-    this.topCounts = {};
-    for (const r of this.sql.exec(`SELECT kind, COUNT(*) AS n FROM top GROUP BY kind`).toArray()) this.topCounts[r.kind] = r.n;
+    this.#recount();
   }
 }

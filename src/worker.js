@@ -33,7 +33,7 @@ const mazeLimiter = new FixedWindowLimiter({ windowMs: LIMITS.windowMs, max: LIM
 const authLimiter = new FixedWindowLimiter({ windowMs: 60_000, max: LIMITS.authFailuresPerMinute });
 const ledgerBudget = new TokenBucket({ capacity: LIMITS.ledgerBurst, refillPerSec: LIMITS.ledgerPerSecond });
 const localBans = new Map();   // client key -> ban expiry (ms). Filled as soon as the ledger answers.
-let droppedEvents = 0;         // events skipped because the ledger budget was empty
+let backlog = {};              // event kind -> how many found no room in the ledger budget. Sent with the next event.
 const snapshot = { at: 0, salt: null, hash: null, bans: new Map(), inflight: null }; // bans: anonymous id -> ban expiry (ms)
 let statsCache = { at: 0, data: null };
 
@@ -78,15 +78,19 @@ function reply(status, body, { type = "text/plain; charset=utf-8", headers = {},
 const ledgerStub = (env) => env.LEDGER.get(env.LEDGER.idFromName("main"));
 
 /**
- * Send one event to the ledger in the background. If the budget is empty the event is dropped
- * (and counted as dropped), unless it is critical (a decoy hit or a rate-limit episode).
+ * Send one event to the ledger in the background. If the budget is empty, the event is only added
+ * up, and the next one takes the sum along: the totals stay right, the details are lost. An event
+ * that carries strikes is always sent, so that no ban is missed. Those stay few, because a banned
+ * client earns no more strikes.
  */
-function record(env, ctx, evt, critical = false) {
+function record(env, ctx, evt) {
   if (!env.LEDGER) return;
-  const allowed = ledgerBudget.take();
-  if (!allowed && !critical) { droppedEvents++; return; }
-  const payload = { ...evt, dropped: droppedEvents };
-  droppedEvents = 0;
+  if (!ledgerBudget.take() && !evt.weight) {
+    backlog[evt.kind] = (backlog[evt.kind] || 0) + 1;
+    return;
+  }
+  const payload = { ...evt, backlog };
+  backlog = {};
   ctx.waitUntil(
     ledgerStub(env).record(payload)
       .then((res) => {
@@ -159,7 +163,8 @@ async function handle(request, env, ctx) {
   // A link can be a trap for people too. Another website can load a trap URL in a visitor's browser
   // (<img src=".../wp-login.php">), or somebody posts the link in a chat, to get whoever opens it
   // banned. Browsers label such requests "cross-site" and "none" (opened from an app, or typed);
-  // scanners hardly ever send this header. So they are still answered, but never cost strikes.
+  // scanners hardly ever send this header. So they are still answered, but never cost strikes, and
+  // like every page view they are only counted: whoever opened the link is probably a person.
   // Links followed inside this site ("same-origin") do: that is how a robot walks into the maze.
   const fromOutside = ["cross-site", "none"].includes(request.headers.get("sec-fetch-site"));
 
@@ -196,7 +201,7 @@ async function handle(request, env, ctx) {
     const rl = limiter.hit(key);
     if (!rl.allowed) {
       // No strikes: a whole class behind one address can get here. Being refused is enough.
-      if (rl.justExceeded) record(env, ctx, eventFor("ratelimited", verdict, url, ip, cf), true);
+      if (rl.justExceeded) record(env, ctx, eventFor("ratelimited", verdict, url, ip, cf));
       return reply(429, "Too Many Requests\n", { headers: { "Retry-After": String(rl.retryAfterSec) } });
     }
   }
@@ -215,14 +220,14 @@ async function handle(request, env, ctx) {
   switch (verdict.kind) {
     case "scanner": {
       // A decoy hit: counts strikes, answers with a fake page after a short stall.
-      record(env, ctx, eventFor("honeypot", verdict, url, ip, cf, { weight: fromOutside ? 0 : verdict.weight, method }), true);
+      record(env, ctx, fromOutside ? { kind: "honeypot" } : eventFor("honeypot", verdict, url, ip, cf, { weight: verdict.weight, method }));
       await sleep(500 + Math.floor(Math.random() * 1000));
       const d = decoyFor(verdict.decoy, { method, path: verdict.path });
       return reply(d.status, d.body, { type: d.contentType, method, csp: d.form ? DECOY_CSP : undefined, headers: NOINDEX });
     }
 
     case "maze":
-      record(env, ctx, eventFor("maze", verdict, url, ip, cf, { weight: fromOutside ? 0 : verdict.weight }));
+      record(env, ctx, fromOutside ? { kind: "maze" } : eventFor("maze", verdict, url, ip, cf, { weight: verdict.weight }));
       return mazeResponse(url, method);
 
     case "bad_bot":

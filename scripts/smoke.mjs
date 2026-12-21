@@ -267,6 +267,11 @@ section("8. rate limiting");
   check("429 tells the client when to retry", limited[0] && /^\d+$/.test(limited[0].h("retry-after") || ""));
   const other = await get("/style.css");
   check("other visitors are not affected", other.status === 200);
+  // Twice as many trap visits at once as the ledger writes one by one. Section 10 checks that none is lost.
+  const labelled = { ...BROWSER, "sec-fetch-site": "cross-site" };
+  const [a, b] = [newIp(), newIp()];
+  const burst = await Promise.all(Array.from({ length: 120 }, (_, i) => get("/wp-login.php", { ip: i % 2 ? a : b, headers: labelled })));
+  check("120 trap visits at once all get the decoy", burst.every((r) => r.status === 200 && r.text.includes('name="pwd"')));
 }
 
 // ------------------------------------------------------------------------------------------
@@ -295,11 +300,12 @@ section("9. the admin page is locked");
 // ------------------------------------------------------------------------------------------
 section("10. the public bot report agrees with what just happened");
 {
-  console.log("   (waiting up to 20 s for the 15-second report cache to refresh)");
+  console.log("   (waiting up to 30 s for the 15-second report cache to refresh)");
   let s;
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 30; i++) {
+    await get("/"); // a visit, because counts that had to wait travel with the next event
     s = await stats();
-    if (s.totals.ratelimited >= 1 && s.totals.blocked_bad >= 2) break;
+    if (s.totals.ratelimited >= 1 && s.totals.blocked_bad >= 2 && s.totals.honeypot >= 130) break;
     await sleep(1000);
   }
   const t = s.totals;
@@ -316,7 +322,7 @@ section("10. the public bot report agrees with what just happened");
   check("human page views counted", t.human >= 5, String(t.human));
   check("unique bad bots counted", s.unique.badBots >= 8, String(s.unique.badBots));
   check("some clients are banned right now", s.unique.bannedNow >= 3, String(s.unique.bannedNow));
-  check("nothing was dropped at this low volume", t.dropped === 0, String(t.dropped));
+  check("a burst bigger than the ledger budget is still counted in full", t.honeypot >= 130, String(t.honeypot));
   check("the summary adds up", s.summary.badRequests === t.honeypot + t.maze + t.trapped + t.blocked_bad + t.blocked_ai + t.ratelimited);
 
   const page = await (await fetch(`${BASE}/bots/`, { headers: { ...BROWSER, "cf-connecting-ip": newIp() } })).text();

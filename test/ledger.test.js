@@ -132,7 +132,7 @@ test("stats: totals, per-day numbers, unique counts and the 14-day window", asyn
   clock.t += 24 * HOUR;
   await core.record({ kind: "human" });
   await core.record({ kind: "blocked_bad", ip: "192.0.2.77", family: "AhrefsBot" });
-  await core.record({ kind: "human", dropped: 7 });
+  await core.record({ kind: "human" });
 
   const s = core.stats();
   assert.equal(s.days.length, 14);
@@ -142,13 +142,49 @@ test("stats: totals, per-day numbers, unique counts and the 14-day window", asyn
   assert.equal(s.totals.honeypot, 1);
   assert.equal(s.totals.maze, 1);
   assert.equal(s.totals.blocked_bad, 1);
-  assert.equal(s.totals.dropped, 7);
   assert.equal(s.days.at(-1).human, 2);
   assert.equal(s.days.at(-2).human, 1);
   assert.equal(s.since, "2026-11-19");
   assert.equal(s.unique.goodBots, 1);
   assert.equal(s.unique.automation, 1);
   assert.equal(s.unique.badBots, 2); // 203.0.113.7 (decoy + maze) and 192.0.2.77
+});
+
+test("events that found no room in the budget are added to the totals later", async () => {
+  const { core } = setup();
+  await core.record(hit({ kind: "maze", weight: 0, backlog: { maze: 40, trapped: 3, "drop table": 5 } }));
+  await core.record({ kind: "human", backlog: { honeypot: 2 } });
+  const { totals, days } = core.stats();
+  assert.deepEqual([totals.maze, totals.trapped, totals.honeypot, totals.human], [41, 3, 2, 1]);
+  assert.equal(days.at(-1).maze, 41);
+  assert.ok(!("drop table" in totals), "unknown kinds are ignored here too");
+});
+
+test("the numbers kept in memory agree with the database, also after a restart and a cleanup", async () => {
+  const { core, sql, clock } = setup();
+  const afterRestart = () => { const c = new LedgerCore(sql, { now: () => clock.t }); c.init(); return c.stats(); };
+  for (const kind of ["maze", "good_bot", "automation", "honeypot", "maze"]) {
+    for (const ip of ["192.0.2.1", "192.0.2.2", "2001:db8::1"]) await core.record(hit({ ip, kind, weight: 0 }));
+  }
+  assert.deepEqual(core.stats().unique, { badBots: 3, goodBots: 3, automation: 3, bannedNow: 0 });
+  assert.deepEqual(core.stats(), afterRestart());
+  clock.t += 31 * 24 * HOUR;
+  core.prune();
+  assert.equal(core.stats().unique.badBots, 0);
+  assert.deepEqual(core.stats(), afterRestart());
+});
+
+test("reading the report never goes through the whole list of robots", async () => {
+  const { core, sql } = setup();
+  const asked = [];
+  const exec = sql.exec;
+  sql.exec = (query, ...values) => { asked.push([query, values]); return exec(query, ...values); };
+  core.stats();
+  assert.ok(asked.length > 0);
+  for (const [query, values] of asked) {
+    const plan = sql.db.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...values).map((r) => r.detail).join("; ");
+    assert.doesNotMatch(plan, /SCAN clients/, query);
+  }
 });
 
 test("unknown event kinds are ignored", async () => {

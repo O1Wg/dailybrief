@@ -29,9 +29,12 @@ export const LIMITS = {
   banMinutes: [15, 120, 1440],
   // How long a worker instance trusts its copy of the ban list.
   snapshotTtlMs: 30_000,
-  // Load shedding: at most this many ledger writes per second per worker instance.
+  // Load shedding: at most this many ledger events per second per worker instance, after a burst.
+  // 0.15 a second is about 13,000 a day. One event writes up to 7 database rows, so even a flood that
+  // lasts all day stays inside the 100,000 rows a day of Cloudflare's free plan. Events that find no
+  // room still reach the totals (see `record` in worker.js).
   ledgerBurst: 60,
-  ledgerPerSecond: 10,
+  ledgerPerSecond: 0.15,
 };
 
 const ACTIONS = ["block", "maze", "allow"];

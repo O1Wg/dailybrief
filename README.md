@@ -155,7 +155,8 @@ Every request runs the Worker first, and Cloudflare's free plan allows 100,000 W
 ([limits](https://developers.cloudflare.com/workers/platform/limits/)). One page view is about 6 requests,
 so this is plenty for a personal blog, but a flood can use it up.
 
-Under heavy load the ledger skips counting instead of slowing anyone down, and the report says so.
+Under heavy load the ledger adds requests up and writes them in one go, so it slows nobody down and stays
+inside the free plan. The totals stay right, but details about single robots can be missing.
 For floods, put Cloudflare's own rate limiting in front.
 
 ## Where everything is
