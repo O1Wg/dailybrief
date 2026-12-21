@@ -54,6 +54,10 @@ a:hover { color: var(--fg-strong); }
   padding-inline: 1.25rem;
 }
 
+/* Long addresses and words break onto the next line instead of pushing the page sideways.
+   Code blocks do not wrap; they scroll inside their own box. */
+main { overflow-wrap: anywhere; }
+
 .skip {
   position: absolute;
   left: -999px;
@@ -112,6 +116,20 @@ a:hover { color: var(--fg-strong); }
   padding: 0;
   font: inherit;
   cursor: pointer;
+}
+
+/* A bigger area to tap (at least 24x24px). The negative margin cancels the padding,
+   so the text stays exactly where it was. */
+.nav a,
+.nav button,
+.site-footer a,
+.more a,
+.back a,
+.note a {
+  display: inline-block;
+  min-width: 24px;
+  padding-block: 0.25rem;
+  margin-block: -0.25rem;
 }
 
 /* ---------- home: prompt + intro with a blinking cursor ---------- */
@@ -194,8 +212,8 @@ a:hover { color: var(--fg-strong); }
 .prose h3::before { content: "### "; color: var(--accent-dim); }
 .prose h4::before { content: "#### "; color: var(--accent-dim); }
 
-.prose a { text-decoration: none; border-bottom: 1px solid transparent; }
-.prose a:hover { border-bottom-color: var(--accent-dim); }
+/* Underlined, because the link colour is too close to the text colour to be the only sign of a link. */
+.prose a { text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
 
 .prose ul, .prose ol { padding-inline-start: 1.5rem; }
 
@@ -265,6 +283,9 @@ hr { margin: 2.5rem 0; border: 0; border-top: 1px dashed var(--border); }
 .legend i { display: inline-block; width: 0.7em; height: 0.7em; margin-inline-end: 0.35em; }
 .legend .l-bots { background: var(--accent); }
 .legend .l-humans { background: var(--accent-dim); }
+/* --accent-dim is too pale for the bars on the light page (2.6:1; graphics need 3:1). */
+:root[data-theme="light"] .chart .bar-humans { fill: var(--fg-strong); }
+:root[data-theme="light"] .legend .l-humans { background: var(--fg-strong); }
 
 table.data { width: 100%; margin: 0.75rem 0 1.5rem; border-collapse: collapse; font-size: 13.5px; }
 table.data th, table.data td {
@@ -282,6 +303,8 @@ table.data th { color: var(--muted); font-weight: 400; }
 @media (max-width: 520px) {
   body { font-size: 14px; }
   .post-row { flex-direction: column; gap: 0; }
+  /* The chart shrinks to fit the screen and its text shrinks with it: 17px is drawn at about 10px. */
+  .chart .axis { font-size: 17px; }
 }
 
 /* ---------- background video (dark theme only) ---------- */
