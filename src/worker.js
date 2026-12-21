@@ -266,15 +266,16 @@ async function serve(request, env, ctx, cfg, url, verdict, key) {
   if (path === "/bots.json") return botReport(env, method, true);
   if (path === "/bots/admin") return botAdmin(request, env, key);
 
-  // Clean post URLs: /dalil/ is served from the one template at /post/, with its own tags filled in.
+  // Clean post URLs: /dalil/ is served from the one template at /post/, with its own tags and text filled in.
   const m = path.match(/^\/([a-z0-9-]{1,80})\/?$/);
   if (m && !RESERVED_SLUGS.has(m[1])) {
     const posts = await loadPosts(env, request.url);
     const post = posts.find((p) => p.slug === m[1]);
     if (post) {
-      const shell = await env.ASSETS.fetch(new Request(new URL("/post/", request.url))); // no client headers on purpose
-      if (shell.ok) {
-        const res = secure(buildRewriter({ origin: cfg.origin, post }).transform(shell));
+      const readAsset = (name) => env.ASSETS.fetch(new Request(new URL(name, request.url))); // no client headers on purpose
+      const [shell, text] = await Promise.all([readAsset("/post/"), readAsset(`/posts/${post.slug}.md`)]);
+      if (shell.ok && text.ok) { // a post whose file is missing falls through to the 404 page
+        const res = secure(buildRewriter({ origin: cfg.origin, post, source: await text.text() }).transform(shell));
         res.headers.delete("etag");           // the body changes per post, so the template's ETag would lie
         res.headers.delete("last-modified");
         res.headers.delete("content-length"); // the rewritten body has a different length

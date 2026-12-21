@@ -1,8 +1,9 @@
 // Everything about the blog's own content: reading the post list, clean URLs, RSS, sitemap,
-// the per-post share tags, and the hidden trap links added to every page.
+// the text and share tags of each post, and the hidden trap links added to every page.
 
 import { MAZE_PREFIXES, RESERVED_SLUGS, SITE_NAME } from "./config.js";
-import { escapeXml } from "./util.js";
+import { markdown } from "./markdown.js";
+import { escapeHtml, escapeXml } from "./util.js";
 
 export const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -37,6 +38,14 @@ export async function loadPosts(env, baseUrl) {
     cache = { at: Date.now() - 25_000, posts: cache.posts }; // keep the old list, retry in 5 s
   }
   return cache.posts;
+}
+
+/** The visible part of a post page: title, date and text. `source` is the post's Markdown file. */
+export function renderPost(post, source) {
+  const date = escapeHtml(post.date);
+  return `<h1 class="article-title" dir="auto">${escapeHtml(post.title)}</h1>`
+    + `<div class="article-meta"><time datetime="${date}">${date}</time></div>`
+    + `<div class="prose" dir="auto">${markdown(source, post.title)}</div>`;
 }
 
 export function renderFeed(posts, origin) {
@@ -95,9 +104,10 @@ export function trapMarkup() {
 /**
  * HTMLRewriter edits a page while it streams through the Worker, without buffering it.
  * It always adds the trap links. For a post it also fills in the title, description and
- * share-card tags, so a link pasted into Discord/WhatsApp/X shows the right preview.
+ * share-card tags, so a link pasted into Discord/WhatsApp/X shows the right preview, and
+ * the text itself (`source`, the Markdown file), so there is nothing left to load.
  */
-export function buildRewriter({ origin, post = null }) {
+export function buildRewriter({ origin, post = null, source = "" }) {
   const rewriter = new HTMLRewriter();
   if (post) {
     const title = `${post.title} · ${SITE_NAME}`;
@@ -111,12 +121,8 @@ export function buildRewriter({ origin, post = null }) {
       .on('meta[property="og:title"]', setAttr("content", post.title))
       .on('meta[property="og:description"]', setAttr("content", description))
       .on('meta[property="og:url"]', setAttr("content", url))
-      .on("#post-noscript", {
-        element(el) {
-          // The slug matches [a-z0-9-] (validatePosts), so it is safe inside a URL.
-          el.setInnerContent(`<p class="note">JavaScript is off. <a href="/posts/${post.slug}.md">Read the plain-text version.</a></p>`, { html: true });
-        },
-      });
+      .on("#post", { element(el) { el.setInnerContent(renderPost(post, source), { html: true }); } })
+      .on("#post-noscript", { element(el) { el.remove(); } }); // the text is there with or without JavaScript
   }
   rewriter.on("body", { element(el) { el.append(trapMarkup(), { html: true }); } });
   return rewriter;

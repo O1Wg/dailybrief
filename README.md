@@ -18,7 +18,7 @@ src/               the Worker (the guard). One file, one job:
   ledger-core.js     counting + ban list       ledger.js   the Durable Object that stores it
   limiter.js         rate limiting             security.js the security headers
   pages.js           the /bots report          content.js  clean URLs, RSS, sitemap
-  config.js          every setting and limit
+  config.js          every setting and limit   markdown.js turns post text into HTML
 test/              unit tests (node --test)      scripts/smoke.mjs   end-to-end test
 wrangler.jsonc     Cloudflare config
 ```
@@ -38,7 +38,7 @@ To try the admin page, copy `.dev.vars.example` to `.dev.vars` and open http://l
 Tests:
 
 ```powershell
-npm test                              # 90 unit tests, a few seconds
+npm test                              # 102 unit tests, a few seconds
 node scripts/smoke.mjs http://127.0.0.1:8787   # ~100 end-to-end checks against a running `wrangler dev`
 ```
 

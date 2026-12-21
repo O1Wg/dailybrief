@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { renderFeed, renderSitemap, trapMarkup, validatePosts } from "../src/content.js";
+import { renderFeed, renderPost, renderSitemap, trapMarkup, validatePosts } from "../src/content.js";
 import { MAZE_PREFIXES, RESERVED_SLUGS, getConfig } from "../src/config.js";
 
 const real = JSON.parse(await readFile(new URL("../dailybrief/posts/index.json", import.meta.url), "utf8"));
@@ -34,6 +34,21 @@ test("validatePosts drops bad entries instead of trusting them, and sorts newest
   ]);
   assert.deepEqual(posts.map((p) => p.slug), ["ok-two", "ok-one"]);
   assert.deepEqual(validatePosts({ not: "a list" }), []);
+});
+
+test("a post is drawn with its title, date and text, and a hostile title stays text", () => {
+  const html = renderPost({ slug: "a", title: `<script>"x"</script>`, date: "2026-01-01", summary: "" }, "Hello **you**");
+  assert.ok(html.includes(`<h1 class="article-title" dir="auto">&lt;script&gt;&quot;x&quot;&lt;/script&gt;</h1>`), html);
+  assert.ok(html.includes(`<time datetime="2026-01-01">2026-01-01</time>`), html);
+  assert.ok(html.includes(`<div class="prose" dir="auto"><p>Hello <strong>you</strong></p></div>`), html);
+});
+
+test("every real post has text to show, and needs nothing the security policy blocks", async () => {
+  for (const p of validatePosts(real)) {
+    const html = renderPost(p, await readFile(new URL(`../dailybrief/posts/${p.slug}.md`, import.meta.url), "utf8"));
+    assert.match(html, /<div class="prose" dir="auto"><(p|h\d|ul|ol|pre|blockquote)>/, p.slug);
+    assert.ok(!/<script|<style|<[^>]+\s(style|on[a-z]+)=/i.test(html), p.slug);
+  }
 });
 
 test("the RSS feed is escaped, absolute and in the right order", () => {

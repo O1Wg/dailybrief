@@ -3,7 +3,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import vm from "node:vm";
 
 const root = new URL("../dailybrief/", import.meta.url);
 
@@ -84,57 +83,4 @@ test("all internal links start with a slash (they work from any page)", async ()
       assert.ok(href.startsWith("/") || href.startsWith("#") || href.startsWith("https://dailybrief.cc"), `${rel(f)}: relative link ${href}`);
     }
   }
-});
-
-// ---- app.js, run in a sandbox so the Markdown renderer can be tested ---------------------
-async function loadApp() {
-  const source = await readFile(new URL("app.js", root), "utf8");
-  const context = vm.createContext({
-    document: { body: { dataset: {} }, documentElement: { dataset: {} }, getElementById: () => null, createElement: () => ({}) },
-    location: { pathname: "/", search: "" },
-    localStorage: { getItem: () => null, setItem: () => {} },
-    URLSearchParams, fetch: async () => { throw new Error("no network in tests"); },
-  });
-  vm.runInContext(source, context);
-  return {
-    markdown: (src, title) => vm.runInContext(`markdown(${JSON.stringify(src)}, ${JSON.stringify(title || null)})`, context),
-    esc: (s) => vm.runInContext(`esc(${JSON.stringify(s)})`, context),
-  };
-}
-
-test("app.js escape() covers quotes, so values cannot break out of an attribute", async () => {
-  const { esc } = await loadApp();
-  assert.equal(esc(`<a href="x" onclick='y'>&`), "&lt;a href=&quot;x&quot; onclick=&#39;y&#39;&gt;&amp;");
-});
-
-test("Markdown: a link cannot inject an attribute (the bug the old escape() had)", async () => {
-  const { markdown } = await loadApp();
-  const html = markdown(`[click](https://a.example/"onmouseover="alert(1))`);
-  assert.ok(!html.includes(`"onmouseover="`), html);
-  assert.ok(!/<a [^>]*\sonmouseover=/.test(html), html);
-});
-
-test("Markdown: raw HTML and javascript: links are neutralised", async () => {
-  const { markdown } = await loadApp();
-  assert.ok(!markdown(`<script>alert(1)</script>`).includes("<script>"));
-  assert.ok(!markdown(`<img src=x onerror=alert(1)>`).includes("<img"));
-  assert.ok(!markdown(`[x](javascript:alert(1))`).includes("<a "));
-  assert.ok(markdown(`[ok](https://example.org/a?b=1&c=2)`).includes(`href="https://example.org/a?b=1&amp;c=2"`));
-  assert.ok(markdown(`[ok](https://example.org)`).includes(`rel="noopener noreferrer"`));
-});
-
-test("Markdown: formatting still works, and code stays literal", async () => {
-  const { markdown } = await loadApp();
-  assert.ok(markdown("**bold** and *italic*").includes("<strong>bold</strong>") );
-  assert.ok(markdown("`**not bold**`").includes("<code>**not bold**</code>"));
-  assert.ok(markdown("## Heading").includes("<h3>Heading</h3>"));
-  assert.ok(markdown("- a\n- b").includes("<ul><li>a</li><li>b</li></ul>"));
-  assert.ok(markdown("```c\nint a = 1 < 2;\n```").includes("int a = 1 &lt; 2;"));
-  assert.ok(markdown("مرحبا").includes("<p>مرحبا</p>"));
-});
-
-test("Markdown: a first heading that repeats the post title is dropped", async () => {
-  const { markdown } = await loadApp();
-  assert.ok(!markdown("# What's new?\nbody", "What's new?").includes("<h2>"));
-  assert.ok(markdown("# Different\nbody", "What's new?").includes("<h2>Different</h2>"));
 });
