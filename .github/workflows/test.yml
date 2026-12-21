@@ -1,0 +1,50 @@
+# Runs the tests on GitHub for every pull request and every push to main.
+# It only checks. Cloudflare does the deploying, so there is no deploy step and no secret here.
+
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: npm test
+
+      # Starts the real site on this machine, then visits it the way people and bots would.
+      # The password is the public test value from scripts/smoke.mjs, not a real one.
+      - name: End-to-end check
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          log="$RUNNER_TEMP/site.log"
+          npx --yes wrangler@4 dev --var STATS_PASSWORD:local-test-password-123 > "$log" 2>&1 &
+          for try in $(seq 90); do
+            if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:8787/ 2> /dev/null; then
+              node scripts/smoke.mjs http://127.0.0.1:8787 && exit 0
+              echo "The end-to-end check failed. Last lines from the site:"
+              tail -n 50 "$log"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "The site did not start in time. Its output:"
+          cat "$log"
+          exit 1
