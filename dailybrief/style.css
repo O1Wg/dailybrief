@@ -54,6 +54,10 @@ a:hover { color: var(--fg-strong); }
   padding-inline: 1.25rem;
 }
 
+/* Long addresses and words break onto the next line instead of pushing the page sideways.
+   Code blocks do not wrap; they scroll inside their own box. */
+main { overflow-wrap: anywhere; }
+
 .skip {
   position: absolute;
   left: -999px;
