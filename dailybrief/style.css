@@ -114,6 +114,20 @@ a:hover { color: var(--fg-strong); }
   cursor: pointer;
 }
 
+/* A bigger area to tap (at least 24x24px). The negative margin cancels the padding,
+   so the text stays exactly where it was. */
+.nav a,
+.nav button,
+.site-footer a,
+.more a,
+.back a,
+.note a {
+  display: inline-block;
+  min-width: 24px;
+  padding-block: 0.25rem;
+  margin-block: -0.25rem;
+}
+
 /* ---------- home: prompt + intro with a blinking cursor ---------- */
 .prompt { margin: 0; color: var(--muted); }
 .prompt::first-letter { color: var(--accent); }
