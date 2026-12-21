@@ -23,6 +23,10 @@ const BROWSER = {
   "sec-fetch-dest": "document",
   "sec-fetch-site": "none",
 };
+// A scanner that copied a browser's name, but not the "sec-fetch" labels that real browsers add.
+const SCANNER = { "user-agent": CHROME, accept: "*/*" };
+// A robot that runs a real browser and follows the links it finds on the site.
+const CRAWLER = { ...BROWSER, "sec-fetch-site": "same-origin" };
 
 let failures = 0;
 let checks = 0;
@@ -124,13 +128,13 @@ section("3. decoys (honeypot): scanners get convincing fakes after a short stall
 const decoyIps = {};
 {
   const [login, env, git, zip, php, attack, post] = await Promise.all([
-    get("/wp-login.php", { ip: (decoyIps.login = newIp()) }),
-    get("/.env", { ip: (decoyIps.env = newIp()) }),
-    get("/.git/config", { ip: newIp() }),
-    get("/backup.zip", { ip: newIp() }),
-    get("/some/dir/index.php", { ip: newIp() }),
-    get("/?q=%3Cscript%3Ealert(1)%3C/script%3E", { ip: newIp() }),
-    get("/wp-login.php", { ip: newIp(), method: "POST", body: "log=admin&pwd=hunter2" }),
+    get("/wp-login.php", { ip: (decoyIps.login = newIp()), headers: SCANNER }),
+    get("/.env", { ip: (decoyIps.env = newIp()), headers: SCANNER }),
+    get("/.git/config", { ip: newIp(), headers: SCANNER }),
+    get("/backup.zip", { ip: newIp(), headers: SCANNER }),
+    get("/some/dir/index.php", { ip: newIp(), headers: SCANNER }),
+    get("/?q=%3Cscript%3Ealert(1)%3C/script%3E", { ip: newIp(), headers: SCANNER }),
+    get("/wp-login.php", { ip: newIp(), headers: SCANNER, method: "POST", body: "log=admin&pwd=hunter2" }),
   ]);
   check("/wp-login.php: a fake login form", login.status === 200 && login.text.includes('name="pwd"'));
   check("login decoy uses the decoy CSP (form posts to itself only)", login.h("content-security-policy") === DECOY_CSP);
@@ -148,7 +152,7 @@ const decoyIps = {};
 section("4. a scanner is banned and then sees only the maze");
 {
   const ip = newIp();
-  await get("/wp-login.php", { ip });                       // 3 strikes: banned
+  await get("/wp-login.php", { ip, headers: SCANNER });     // 3 strikes: banned
   await sleep(300);
   const home = await get("/", { ip });
   check("banned client asking for / gets a maze page, not the site", home.status === 200 && !home.text.includes('id="post-list"') && /noindex, nofollow, noarchive/.test(home.text), (home.text.match(/<title>.*<\/title>/) || [])[0]);
@@ -164,7 +168,7 @@ section("4. a scanner is banned and then sees only the maze");
 }
 
 // ------------------------------------------------------------------------------------------
-section("4b. another website cannot get your visitors banned");
+section("4b. a link cannot get your visitors banned");
 {
   // A page on evil.example could contain <img src="https://dailybrief.cc/wp-login.php">.
   // The visitor's browser then makes the request, and labels it "cross-site".
@@ -180,9 +184,19 @@ section("4b. another website cannot get your visitors banned");
   for (let i = 0; i < 3; i++) maze.push(await get("/drafts/", { ip, headers: embedded }));
   await sleep(300);
   check("...and the same for maze entrances embedded by another site", (await get("/", { ip })).text.includes('id="post-list"'));
-  // Control: the same three requests WITHOUT the cross-site label (a real scanner) do ban.
+  // Somebody posts a trap link in a chat, and three people on the same network open it.
+  const network = newIp();
+  const opened = [];
+  for (let i = 0; i < 3; i++) opened.push(await get("/wp-login.php", { ip: network }));
+  await get("/drafts/", { ip: network });
+  await sleep(300);
+  check("a trap link opened from a chat still shows the decoy", opened.every((a) => a.status === 200 && a.text.includes('name="pwd"')));
+  check("...but nobody on that network is banned", (await get("/", { ip: network })).text.includes('id="post-list"'));
+  const messy = await get("/?utm_source=news&amp;id=3");
+  check("a link that a newsletter broke (&amp;id=3) still opens the page", messy.status === 200 && messy.text.includes('id="post-list"'), String(messy.status));
+  // Control: the same three requests WITHOUT a browser's label (a real scanner) do ban.
   const scanner = newIp();
-  for (let i = 0; i < 3; i++) await get("/wp-login.php", { ip: scanner });
+  for (let i = 0; i < 3; i++) await get("/wp-login.php", { ip: scanner, headers: SCANNER });
   await sleep(300);
   check("control: the same hits from a client that is not a browser DO ban it", !(await get("/", { ip: scanner })).text.includes('id="post-list"'));
 }
@@ -191,16 +205,16 @@ section("4b. another website cannot get your visitors banned");
 section("5. the maze: endless, slow, and it ends in a ban");
 {
   const ip = newIp();
-  const first = await get("/drafts/", { ip });
+  const first = await get("/drafts/", { ip, headers: CRAWLER });
   check("/drafts/ is a maze page", first.status === 200 && first.text.includes('class="post-list"') && first.text.includes("noindex"));
   const links = [...first.text.matchAll(/<li class="post-row"><a href="([^"]+)"/g)].map((m) => m[1]);
-  const second = await get(links[0], { ip });
+  const second = await get(links[0], { ip, headers: CRAWLER });
   const links2 = [...second.text.matchAll(/<li class="post-row"><a href="([^"]+)"/g)].map((m) => m[1]);
   check("following a link gives another page of links (it goes on forever)", second.status === 200 && links2.length >= 6 && links2[0] !== links[0]);
   const again = await get(links[0], { ip: newIp() });
   check("the same URL always gives the same page (looks like a real static site)", again.text === second.text);
   check("deeper pages are slower (tarpit grows with depth)", second.ms >= first.ms - 200 && second.ms >= 450, `${first.ms.toFixed(0)} ms -> ${second.ms.toFixed(0)} ms`);
-  await get(links2[0], { ip });                              // third maze page: 3 strikes total
+  await get(links2[0], { ip, headers: CRAWLER });            // third maze page: 3 strikes total
   await sleep(300);
   const home = await get("/", { ip });
   check("three maze pages = banned: now even / is the maze", !home.text.includes('id="post-list"'));
@@ -266,7 +280,7 @@ section("9. the admin page is locked");
   const wrongUser = await get("/bots/admin", { headers: basic(PASSWORD, "root") });
   check("right password, wrong user name -> 401", wrongUser.status === 401, `status ${wrongUser.status}: ${wrongUser.text.slice(0, 80)}`);
   const evilUa = `"><script>alert('xss')</script>`;
-  await get("/wp-login.php", { ip: newIp(), headers: { ...BROWSER, "user-agent": evilUa } });
+  await get("/wp-login.php", { ip: newIp(), headers: { ...SCANNER, "user-agent": evilUa } });
   const ok = await get("/bots/admin", { headers: basic(PASSWORD) });
   check("right password -> the admin report", ok.status === 200 && ok.text.includes("admin: latest events"));
   check("admin page is private (no-store, noindex)", /no-store/.test(ok.h("cache-control") || "") && /noindex/.test(ok.h("x-robots-tag") || ""));

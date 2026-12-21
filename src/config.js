@@ -22,7 +22,7 @@ export const LIMITS = {
   windowMs: 10_000,
   // Wrong admin passwords per client per minute.
   authFailuresPerMinute: 8,
-  // Strikes: a decoy hit on a certain-bot path is worth 3, a maze page 1, a rate-limit hit 1.
+  // Strikes: a decoy hit on a certain-bot path is worth 3, a maze page 1.
   banThreshold: 3,
   // First ban 15 minutes, then 2 hours, then 24 hours. Short on purpose: shared networks
   // (a university, a mobile carrier) mean one bot can sit behind the same address as a human.

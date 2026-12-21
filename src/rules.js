@@ -45,7 +45,8 @@ export const ATTACK_URL_SIGNATURES = [
   { id: "shellshock",     re: /\(\)\s{0,5}\{/ },
   { id: "sql-injection",  re: /\bunion\b[\s\S]{0,40}\bselect\b|\binformation_schema\b|\bsleep\s{0,3}\(\s{0,3}\d|\bbenchmark\s{0,3}\(|\bwaitfor\b\s{1,5}\bdelay\b|['"]\s{0,3}\bor\b\s{0,3}['"]?\d+['"]?\s{0,3}=|;\s{0,3}\bdrop\b\s{1,5}\btable\b|\bextractvalue\s{0,3}\(|\bupdatexml\s{0,3}\(/i },
   { id: "xss",            re: /<\s{0,3}(?:script|iframe|svg|img|object|embed|body)\b|javascript\s{0,3}:|\bon(?:error|load|mouseover|focus|click|toggle)\s{0,3}=/i },
-  { id: "command-injection", re: /[;|`]\s{0,3}(?:cat|ls|id|whoami|uname|wget|curl|nc|bash|sh|powershell|cmd|ping|nslookup|rm|chmod|python3?|perl|php)\b|\$\(|\b(?:eval|exec|system|passthru|shell_exec|popen|proc_open|base64_decode)\s{0,3}\(|php:\/\/(?:input|filter)|(?:expect|data|file|gopher|dict|phar):\/\//i },
+  // The (?!=) is for people: some newsletters turn "&id=3" into "&amp;id=3", which is not the command "id".
+  { id: "command-injection", re: /[;|`]\s{0,3}(?:cat|ls|id|whoami|uname|wget|curl|nc|bash|sh|powershell|cmd|ping|nslookup|rm|chmod|python3?|perl|php)\b(?!=)|\$\(|\b(?:eval|exec|system|passthru|shell_exec|popen|proc_open|base64_decode)\s{0,3}\(|php:\/\/(?:input|filter)|(?:expect|data|file|gopher|dict|phar):\/\//i },
   { id: "null-byte",      re: /%00|\u0000/ },
 ];
 

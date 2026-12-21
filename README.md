@@ -104,7 +104,7 @@ Strikes are forgotten after a quiet day.
 | AI-training crawler | User-Agent: GPTBot, ClaudeBot, CCBot, Bytespider ... | `403` (setting `POLICY_AI_CRAWLERS`) |
 | Search engine, link preview, feed reader, uptime monitor | User-Agent: Googlebot, Discordbot, facebookexternalhit, UptimeRobot ... | welcome, counted |
 | Scripted client | curl, python-requests, headless browsers, or a "browser" missing the headers real ones send | let through, counted (setting `POLICY_AUTOMATION`) |
-| Flood | more than 100 requests in 10 seconds from one client (30 in the maze) | `429`, 1 strike |
+| Flood | more than 100 requests in 10 seconds from one client (30 in the maze) | `429` ("too many requests"), no strikes |
 | Everyone else | | the real site |
 
 To change the rules:
@@ -120,13 +120,16 @@ Good to know:
   rate limit catch others. Nothing here stops a determined attacker with many addresses: turn on
   Cloudflare's free **Bot Fight Mode** as an outer layer.
 - **A real post is never trapped**, even if its address looks like a scanner path (a post called `shadow`).
-- **Other websites cannot get your visitors banned.** Requests a browser marks `cross-site` never earn strikes.
+- **A link cannot get your visitors banned.** Browsers say when an address was opened from another website, from
+  an app, or by typing it. Such a visit still gets the fake page, but no strikes. A robot can fake that label:
+  then it is not banned, but it still gets the fakes, the maze and the rate limit.
 - **HTTPS is forced on every subdomain** (HSTS with `includeSubDomains`). If you ever host a subdomain over
   plain HTTP, remove that word in `src/security.js`.
 
 ### Testing the traps safely
 
-One visit to `/wp-login.php` gets *you* banned for 15 minutes. That is the trap working.
+Opening `/wp-login.php` in your browser only shows you the fake login. Sending that form, following three
+links inside the maze, or asking for it with a script gets *you* banned for 15 minutes. That is the trap working.
 Put your IP in `OWNER_IPS` first, or test from your phone on mobile data.
 
 ## Reading the numbers

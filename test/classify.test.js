@@ -60,6 +60,15 @@ test("attack payloads in the query string are caught", () => {
   }
 });
 
+test("a link that a newsletter broke is not an attack, a real command still is", () => {
+  for (const search of ["?utm_source=news&amp;id=3", "?page=2&amp;cat=blog", "?a=1&amp;ls=2&amp;nc=3"]) {
+    assert.equal(ask("/", { search }).kind, "human", search);
+  }
+  for (const search of ["?x=1;id", "?cmd=;cat /etc/x", "?u=|wget http://x", "?x=`id`"]) {
+    assert.equal(ask("/", { search }).rule, "attack:command-injection", search);
+  }
+});
+
 test("path traversal and broken encoding are caught", () => {
   assert.equal(ask("/%2e%2e/%2e%2e/etc/passwd").kind, "scanner");
   assert.equal(ask("/..%2f..%2fetc%2fpasswd").kind, "scanner");

@@ -156,10 +156,12 @@ async function handle(request, env, ctx) {
   const ip = request.headers.get("cf-connecting-ip") || "";
   const key = ipKey(ip);
   const isOwner = cfg.ownerIps.some((o) => ipKey(o) === key);
-  // Another website can make a visitor's browser request a trap URL (<img src=".../wp-login.php">)
-  // to get that visitor banned. Browsers label such requests "cross-site"; scanners never send
-  // this header. So a cross-site request is still answered, but never costs strikes.
-  const crossSite = request.headers.get("sec-fetch-site") === "cross-site";
+  // A link can be a trap for people too. Another website can load a trap URL in a visitor's browser
+  // (<img src=".../wp-login.php">), or somebody posts the link in a chat, to get whoever opens it
+  // banned. Browsers label such requests "cross-site" and "none" (opened from an app, or typed);
+  // scanners hardly ever send this header. So they are still answered, but never cost strikes.
+  // Links followed inside this site ("same-origin") do: that is how a robot walks into the maze.
+  const fromOutside = ["cross-site", "none"].includes(request.headers.get("sec-fetch-site"));
 
   if (method === "OPTIONS") return reply(204, "", { headers: { Allow: "GET, HEAD, OPTIONS" } });
 
@@ -168,9 +170,10 @@ async function handle(request, env, ctx) {
 
   // Safety net: a real post must always be served, even if its slug happens to look like a
   // scanner path (a post about "grafana", "shadow" or "console"). Only an exact, published
-  // slug is exempt, and slugs are limited to a-z 0-9 and "-", so no attack payload fits.
+  // slug is exempt (its page and its text file), and slugs are limited to a-z 0-9 and "-", so
+  // no attack payload fits.
   if (verdict.kind === "scanner") {
-    const slug = url.pathname.match(/^\/([a-z0-9-]{1,80})\/?$/);
+    const slug = url.pathname.match(/^\/(?:posts\/)?([a-z0-9-]{1,80})(?:\.md|\/)?$/);
     if (slug && (await loadPosts(env, request.url)).some((p) => p.slug === slug[1])) {
       // Judge the visitor again as if it had asked for "/": the path no longer counts against
       // it, but its User-Agent and headers still do (AhrefsBot is still AhrefsBot).
@@ -192,7 +195,8 @@ async function handle(request, env, ctx) {
     const limiter = verdict.kind === "maze" ? mazeLimiter : requestLimiter;
     const rl = limiter.hit(key);
     if (!rl.allowed) {
-      if (rl.justExceeded) record(env, ctx, eventFor("ratelimited", verdict, url, ip, cf, { weight: crossSite ? 0 : 1 }), true);
+      // No strikes: a whole class behind one address can get here. Being refused is enough.
+      if (rl.justExceeded) record(env, ctx, eventFor("ratelimited", verdict, url, ip, cf), true);
       return reply(429, "Too Many Requests\n", { headers: { "Retry-After": String(rl.retryAfterSec) } });
     }
   }
@@ -211,14 +215,14 @@ async function handle(request, env, ctx) {
   switch (verdict.kind) {
     case "scanner": {
       // A decoy hit: counts strikes, answers with a fake page after a short stall.
-      record(env, ctx, eventFor("honeypot", verdict, url, ip, cf, { weight: crossSite ? 0 : verdict.weight, method }), true);
+      record(env, ctx, eventFor("honeypot", verdict, url, ip, cf, { weight: fromOutside ? 0 : verdict.weight, method }), true);
       await sleep(500 + Math.floor(Math.random() * 1000));
       const d = decoyFor(verdict.decoy, { method, path: verdict.path });
       return reply(d.status, d.body, { type: d.contentType, method, csp: d.form ? DECOY_CSP : undefined, headers: NOINDEX });
     }
 
     case "maze":
-      record(env, ctx, eventFor("maze", verdict, url, ip, cf, { weight: crossSite ? 0 : verdict.weight }));
+      record(env, ctx, eventFor("maze", verdict, url, ip, cf, { weight: fromOutside ? 0 : verdict.weight }));
       return mazeResponse(url, method);
 
     case "bad_bot":
