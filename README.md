@@ -1,45 +1,46 @@
 # The-Daily-Brief
 
-A tiny blog with no framework and no build step: HTML, CSS, JS and Markdown posts.
-A small Cloudflare Worker stands in front of it and guards the door: it blocks bad robots,
-catches scanners with decoys and an endless maze, counts every robot, and adds strict
-security headers.
+My personal blog: plain HTML, CSS, JavaScript and Markdown, with a small guard at the door that keeps bad robots out.
 
-```
-dailybrief/        the public site (only files in here are served)
-  index.html  archive/  about/  post/  404.html      pages (post/ is the template for every post)
-  style.css  app.js  theme.js  favicon.svg  robots.txt
-  posts/           your writing: one .md file per post + index.json
-src/               the Worker (the guard). One file, one job:
-  worker.js          the front door: runs every request through the steps below
-  classify.js        the judge: human, good bot, bad bot, scanner ...
-  rules.js           the rule book: lists of bad paths, bad bots, good bots (plain data)
-  maze.js            the endless maze          decoys.js   the fake login / .env / .git
-  ledger-core.js     counting + ban list       ledger.js   the Durable Object that stores it
-  limiter.js         rate limiting             security.js the security headers
-  pages.js           the /bots report          content.js  clean URLs, RSS, sitemap
-  config.js          every setting and limit   markdown.js turns post text into HTML
-test/              unit tests (node --test)      scripts/smoke.mjs   end-to-end test
-wrangler.jsonc     Cloudflare config
-```
+**[Read the blog](https://dailybrief.cc)** · **[See which robots came by](https://dailybrief.cc/bots/)**
+
+[![The home page in the dark theme: a short intro and a list of the latest posts](docs/home-dark.png)](https://dailybrief.cc)
+
+There is no framework and no build step. The guard is a Cloudflare Worker, a small program that sees
+every request before the site does. It blocks bad robots, sends scanners to fake pages and an endless
+maze, counts every robot, and adds strict security headers.
 
 ## Run it on your computer
 
-You need Node 22 or newer. There is nothing to install: `npx` downloads wrangler on demand.
+You need Node 22 or newer. There is nothing to install: `npx` downloads wrangler (Cloudflare's tool) when needed.
 
 ```powershell
 npx wrangler dev
 ```
 
-Open http://localhost:8787. (Plain `python -m http.server` no longer works: the Worker is part of the site.)
-To try the admin page, copy `.dev.vars.example` to `.dev.vars` and open http://localhost:8787/bots/admin
-(user `admin`, password from the file).
+Open http://localhost:8787. A plain file server such as `python -m http.server` is not enough: the Worker is part of the site.
 
-Tests:
+To try the admin page, copy `.dev.vars.example` to `.dev.vars` and open http://localhost:8787/bots/admin.
+The user is `admin` and the password is in that file.
+
+### Tests
+
+The unit tests take a few seconds:
 
 ```powershell
-npm test                              # 102 unit tests, a few seconds
-node scripts/smoke.mjs http://127.0.0.1:8787   # ~100 end-to-end checks against a running `wrangler dev`
+npm test
+```
+
+The end-to-end test acts like many different visitors on a running site. Start the site with a test password:
+
+```powershell
+npx wrangler dev --var STATS_PASSWORD:local-test-password-123
+```
+
+Then, in a second terminal:
+
+```powershell
+node scripts/smoke.mjs http://127.0.0.1:8787
 ```
 
 ## Write a new post
@@ -65,19 +66,23 @@ The old links `post.html?p=my-post` still work: they redirect to `/my-post/`.
 
 ## Deploy
 
-The repo is a Cloudflare **Worker with static assets** (not Pages). If the Worker is connected to
-GitHub in the Cloudflare dashboard (Workers Builds), pushing to the connected branch builds and deploys it.
-Otherwise run `npm run deploy` (it asks you to log in to Cloudflare the first time).
-The first deploy also creates the ledger database (a SQLite Durable Object, which the free plan includes).
+The site is a Cloudflare **Worker with static assets** (not Pages). There are two ways to deploy:
 
-Set the secrets once (Cloudflare dashboard, Worker `the-daily-brief`, Settings, Variables and Secrets, type *Secret*;
-or `npx wrangler secret put NAME`):
+- **From GitHub:** if the Worker is connected to the repo in the Cloudflare dashboard (Workers Builds),
+  pushing to the connected branch builds and deploys it.
+- **From your computer:** run `npm run deploy`. The first time, it asks you to log in to Cloudflare.
+
+The first deploy also creates the ledger, the small database that keeps the counts and the ban list.
+It is a SQLite Durable Object, which the free plan includes.
+
+Set the secrets once. In the Cloudflare dashboard, open the Worker `the-daily-brief`, then Settings,
+Variables and Secrets, type *Secret*. Or run `npx wrangler secret put NAME`.
 
 | Secret | What it does |
 |---|---|
 | `STATS_PASSWORD` | Turns on `/bots/admin` (user `admin`). Without it the page does not exist. Use a long random password. |
-| `HASH_SALT` | Optional. Secret used to turn IP addresses into anonymous ids. If you do not set it, the ledger makes its own. |
-| `OWNER_IPS` | Optional. Your own IPs, comma separated. They are never banned or rate-limited, so you can test the traps (they are still counted). |
+| `HASH_SALT` | Optional. Used to turn IP addresses into anonymous ids. If you do not set it, the ledger makes its own. |
+| `OWNER_IPS` | Optional. Your own IPs, comma separated. They are never banned or rate-limited, so you can test the traps. They are still counted. |
 
 ## What the guard does
 
@@ -87,54 +92,87 @@ request -> method gate -> judge -> rate limit -> ban list -> verdict -> your sit
                                   decoy page / maze page / 403 / real page
 ```
 
+Bad behaviour earns strikes. Three strikes is a ban: 15 minutes, then 2 hours, then 24 hours.
+Strikes are forgotten after a quiet day.
+
 | Visitor | How it is recognised | What happens |
 |---|---|---|
-| Scanner | asks for `/wp-login.php`, `/.env`, `.php`, `../../etc/passwd`, SQL/XSS payloads ... | gets a **decoy** after a short stall, earns strikes (3 = banned) |
+| Scanner | asks for `/wp-login.php`, `/.env`, `.php`, `../../etc/passwd`, SQL/XSS payloads ... | gets a **decoy** (a fake page or a "not found") after a short stall, and 1 to 3 strikes. Most of these paths cost 3, so one request is a ban |
 | Robot that ignores robots.txt | follows a hidden link or a `Disallow:` path (`/drafts/` ...) | gets the **maze**, 1 strike per page |
-| Banned client | strikes reached 3: 15 minutes, then 2 hours, then 24 hours | every page is the **maze**; `robots.txt` stays readable |
+| Banned client | has reached 3 strikes | every page is the **maze**; `robots.txt` stays readable |
 | Known bad bot | User-Agent: AhrefsBot, SemrushBot, Nikto, sqlmap, Scrapy ... | `403` (setting `POLICY_BAD_BOTS`) |
 | AI-training crawler | User-Agent: GPTBot, ClaudeBot, CCBot, Bytespider ... | `403` (setting `POLICY_AI_CRAWLERS`) |
-| Search engine, link preview, feed reader | Googlebot, Discordbot, facebookexternalhit, UptimeRobot ... | welcome, counted |
-| Scripted client | curl, python-requests, headless browsers, browser-looking requests missing the headers real browsers send | let through, counted (setting `POLICY_AUTOMATION`) |
-| Flood | more than 100 requests in 10 seconds from one client | `429`, 1 strike |
+| Search engine, link preview, feed reader, uptime monitor | User-Agent: Googlebot, Discordbot, facebookexternalhit, UptimeRobot ... | welcome, counted |
+| Scripted client | curl, python-requests, headless browsers, or a "browser" missing the headers real ones send | let through, counted (setting `POLICY_AUTOMATION`) |
+| Flood | more than 100 requests in 10 seconds from one client (30 in the maze) | `429`, 1 strike |
 | Everyone else | | the real site |
 
-Settings are in `wrangler.jsonc` (`vars`): each of the three policies is `"block"`, `"maze"` or `"allow"`.
-Lists of bots and bad paths are in `src/rules.js`; limits and ban times are in `src/config.js`.
+To change the rules:
+
+- **Policies:** `vars` in `wrangler.jsonc`. Each of the three is `"block"`, `"maze"` or `"allow"`.
+- **Lists of bots and bad paths:** `src/rules.js`.
+- **Limits and ban times:** `src/config.js`.
 
 Good to know:
 
-- **It fails open.** If anything in the guard breaks (even the whole ledger), visitors still get the site.
+- **If the guard breaks, the site stays up.** Visitors still get the site, even if the whole ledger fails.
 - **A User-Agent can be faked**, so the name lists only stop lazy robots. The traps, the ban list and the
-  rate limit are what catch the others. Nothing here stops a determined attacker with many addresses:
-  turn on Cloudflare's own **Bot Fight Mode** (free) as an outer layer.
-- **A real post is never trapped**, even if its slug looks like a scanner path (a post called `shadow`).
-- **Third-party pages cannot get your visitors banned**: requests a browser marks `cross-site` never earn strikes.
-- **HSTS** is sent with `includeSubDomains`. If you ever host a subdomain over plain HTTP, remove that word in `src/security.js`.
+  rate limit catch others. Nothing here stops a determined attacker with many addresses: turn on
+  Cloudflare's free **Bot Fight Mode** as an outer layer.
+- **A real post is never trapped**, even if its address looks like a scanner path (a post called `shadow`).
+- **Other websites cannot get your visitors banned.** Requests a browser marks `cross-site` never earn strikes.
+- **HTTPS is forced on every subdomain** (HSTS with `includeSubDomains`). If you ever host a subdomain over
+  plain HTTP, remove that word in `src/security.js`.
+
+### Testing the traps safely
+
+One visit to `/wp-login.php` gets *you* banned for 15 minutes. That is the trap working.
+Put your IP in `OWNER_IPS` first, or test from your phone on mobile data.
 
 ## Reading the numbers
 
-- `/bots/` public report (totals, last 14 days). No address, path or User-Agent is shown.
-- `/bots.json` the same numbers as JSON.
-- `/bots/admin` private: what scanners asked for, top User-Agents, countries, networks, banned clients, latest events.
+- `/bots/`: the public report, with totals and the last 14 days. It shows no address, path or visitor's User-Agent.
+- `/bots.json`: the same numbers as JSON.
+- `/bots/admin`: private. What scanners asked for, top User-Agents, countries, networks, banned clients, latest events.
 
-The counter starts at zero when you deploy. Every number is a *request*, not a person.
+The counter starts at zero on the first deploy. Every number is a *request*, not a person.
 
 ## Privacy
 
-- IP addresses are never stored: only a keyed hash (HMAC-SHA-256, cut to 16 characters) that expires after 30 days of silence.
-- Human visitors are only counted ("one more page view"); nothing about them is stored.
-- No cookies, no analytics scripts, no third-party requests (the Content-Security-Policy forbids them).
-- Fake login pages never read the request body, so a password typed into one is never seen.
+- **People** are only counted ("one more page view"). Nothing else about them is stored.
+- **Robots** leave a record: an anonymous id, country and network, and for some requests the path and User-Agent.
+- **IP addresses are never stored.** The id is a keyed hash (HMAC-SHA-256, cut to 16 characters). A robot's
+  record is deleted after 30 days of silence. The event log keeps about the latest 500 entries, whatever their age.
+- **No cookies, no analytics scripts, no third-party requests.** The Content-Security-Policy only lets pages load files from this site.
+- **Fake login pages never read what is sent**, so a password typed into one is never seen.
 
 ## Limits (free plan)
 
-Every request now runs the Worker first, and Cloudflare's free plan allows 100,000 Worker requests a day
+Every request runs the Worker first, and Cloudflare's free plan allows 100,000 Worker requests a day
 ([limits](https://developers.cloudflare.com/workers/platform/limits/)). One page view is about 6 requests,
-so this is plenty for a personal blog, but a flood can use it up. The ledger sheds load (it skips counting
-rather than slowing anyone down) and says so on the report. For floods, use Cloudflare's own rate limiting in front.
+so this is plenty for a personal blog, but a flood can use it up.
 
-## Testing the traps safely
+Under heavy load the ledger skips counting instead of slowing anyone down, and the report says so.
+For floods, put Cloudflare's own rate limiting in front.
 
-Hitting `/wp-login.php` from your own computer three times gets *you* banned for 15 minutes, which is the
-trap working. Put your IP in `OWNER_IPS` first, or test from your phone on mobile data.
+## Where everything is
+
+```
+dailybrief/        the public site (only files in here are served)
+  index.html  archive/  about/  post/  404.html      pages (post/ is the template for every post)
+  style.css  app.js  theme.js  peek.js  favicon.svg  robots.txt
+  media/           the background video (peek.js plays it)
+  posts/           your writing: one .md file per post + index.json
+src/               the Worker (the guard). One file, one job:
+  worker.js          the front door: runs every request through the steps above
+  classify.js        the judge: human, good bot, bad bot, scanner ...
+  rules.js           the rule book: lists of bad paths, bad bots, good bots (plain data)
+  maze.js            the endless maze          decoys.js   the fake login / .env / .git
+  ledger-core.js     counting + ban list       ledger.js   the Durable Object that stores it
+  limiter.js         rate limiting             security.js the security headers
+  pages.js           the /bots report          content.js  clean URLs, RSS, sitemap
+  config.js          every setting and limit   markdown.js turns post text into HTML
+  range.js           sends the video in pieces util.js     small shared helpers
+test/              unit tests (node --test)      scripts/smoke.mjs   end-to-end test
+wrangler.jsonc     Cloudflare config
+```
