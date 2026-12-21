@@ -2,15 +2,15 @@
 
 Humans first.
 
-ok i might be overestimating a little but there was a lot of countries were abusing me website I responded with force too against them because hell to them man i hope this time it works
+ok I might be exaggerating a little, but a lot of countries were abusing my website, so I responded with force too, because to hell with them, man. I hope this time it works.
 
-## what i did
+## What I did
 
-I tried everything i know or studied on the book to make the website away from bots now i have two thing robot hell and the great wall of despair.
+I tried everything I know or studied in the books to keep bots away from the website. Now I have two things: robot hell and the great wall of despair.
 
-- i made it extra secure by making the setting in security extra secure meaning the Encryption mode is strict (no more crawler)
-- every information goes to the police of the server to ensecure human are allowed only
+- I made it extra secure: scanners get fake files, nosy robots get lost in the maze, and three strikes gets you banned
+- every robot gets reported to the police of the server, and the troublemakers get banned, so humans come first
 
-## for now
+## For now
 
 We can only sit and wait for the protection to do its job.
