@@ -34,7 +34,7 @@ const authLimiter = new FixedWindowLimiter({ windowMs: 60_000, max: LIMITS.authF
 const ledgerBudget = new TokenBucket({ capacity: LIMITS.ledgerBurst, refillPerSec: LIMITS.ledgerPerSecond });
 const localBans = new Map();   // client key -> ban expiry (ms). Filled as soon as the ledger answers.
 let droppedEvents = 0;         // events skipped because the ledger budget was empty
-const snapshot = { at: 0, salt: null, hash: null, bans: new Set(), inflight: null };
+const snapshot = { at: 0, salt: null, hash: null, bans: new Map(), inflight: null }; // bans: anonymous id -> ban expiry (ms)
 let statsCache = { at: 0, data: null };
 
 export default {
@@ -105,7 +105,7 @@ function refreshSnapshot(env) {
     try {
       const s = await ledgerStub(env).snapshot();
       if (s.salt !== snapshot.salt) { snapshot.salt = s.salt; snapshot.hash = makeHasher(s.salt); }
-      snapshot.bans = new Set(s.bans);
+      snapshot.bans = new Map(s.bans);
       snapshot.at = Date.now();
     } catch (err) {
       console.error("ban list refresh failed:", err && err.message);
@@ -132,8 +132,9 @@ async function isBanned(key, env, ctx, mustWait) {
     if (mustWait && !snapshot.salt) await refreshing;
     else ctx.waitUntil(refreshing);
   }
-  if (snapshot.hash && snapshot.bans.size > 0) return snapshot.bans.has(await snapshot.hash(key));
-  return false;
+  if (!snapshot.hash || snapshot.bans.size === 0) return false;
+  const until = snapshot.bans.get(await snapshot.hash(key)); // even an old copy of the list knows when a ban ends
+  return until !== undefined && until > now;
 }
 
 function eventFor(kind, verdict, url, ip, cf, extra = {}) {

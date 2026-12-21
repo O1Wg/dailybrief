@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LedgerCore } from "../src/ledger-core.js";
+import { ipKey, makeHasher } from "../src/util.js";
 import { createSql } from "./helpers/sqlite.js";
 
 const START = Date.UTC(2026, 10, 19, 12, 0, 0);
@@ -42,8 +43,20 @@ test("a certain-bot decoy hit (3 strikes) bans at once for 15 minutes", async ()
   assert.equal(res.bannedUntil, START + 15 * MIN);
   const snap = core.snapshot();
   assert.equal(snap.bans.length, 1);
-  assert.match(snap.bans[0], /^[0-9a-f]{16}$/);
+  const [id, until] = snap.bans[0];
+  assert.match(id, /^[0-9a-f]{16}$/);
+  assert.equal(until, res.bannedUntil, "the front door must know when the ban ends");
   assert.ok(snap.salt.length >= 32);
+});
+
+test("an IPv6 visitor is known by its network, in the ledger and at the front door", async () => {
+  const { core } = setup();
+  // A robot on IPv6 can take a new address from its own block for every request.
+  for (const end of ["1", "2", "3"]) await core.record(hit({ ip: `2001:db8:1:2::${end}`, weight: 1 }));
+  const { salt, bans } = core.snapshot();
+  assert.equal(bans.length, 1, "three strikes from one network make one ban");
+  assert.equal(bans[0][0], await makeHasher(salt)(ipKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), "the front door must find that ban");
+  assert.equal(core.stats().unique.badBots, 1);
 });
 
 test("weak signals add up: three single-strike hits ban, two do not", async () => {

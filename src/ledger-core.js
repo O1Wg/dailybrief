@@ -10,7 +10,7 @@
 //   * Everything has a size limit and an expiry, because attackers choose what we store.
 
 import { LIMITS } from "./config.js";
-import { cleanText, isoDay, makeHasher, randomToken } from "./util.js";
+import { cleanText, ipKey, isoDay, makeHasher, randomToken } from "./util.js";
 
 const DAY_MS = 86_400_000;
 
@@ -135,7 +135,7 @@ export class LedgerCore {
   }
 
   async #touchClient(evt, kind, now) {
-    const h = await this.hash(String(evt.ip));
+    const h = await this.hash(ipKey(evt.ip)); // the same key as the front door uses, or it would never find the ban
     const row = this.sql.exec(
       `SELECT last_seen, strikes, bans, banned_until, is_bad FROM clients WHERE h = ?`, h,
     ).toArray()[0];
@@ -204,12 +204,12 @@ export class LedgerCore {
 
   // ---- reading ----------------------------------------------------------------------------
 
-  /** What a Worker instance needs to enforce bans: the salt (to hash IPs itself) and the active bans. */
+  /** What a Worker instance needs to enforce bans: the salt (to hash IPs itself) and the active bans, each with its end. */
   snapshot() {
     const now = this.now();
     const bans = this.sql.exec(
-      `SELECT h FROM clients WHERE banned_until > ? ORDER BY banned_until DESC LIMIT 2000`, now,
-    ).toArray().map((r) => r.h);
+      `SELECT h, banned_until FROM clients WHERE banned_until > ? ORDER BY banned_until DESC LIMIT 2000`, now,
+    ).toArray().map((r) => [r.h, r.banned_until]);
     return { salt: this.salt, bans };
   }
 
