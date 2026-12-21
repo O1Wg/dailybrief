@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   Source of dailybrief/media/share.png, the picture people see when a link to the site is shared.
-  The colours, the font, the green "~/" and the cursor all come from the site's own style.css.
-  The two font sizes fit Cascadia Mono, the font that list gives on Windows 11: name, line and
+  The colours, the font, the "~/" and the cursor all come from the site's own style.css.
+  The two font sizes fit Cascadia Mono, the font that list gives on Windows 11: name and
   tagline come out equally wide. With another font, adjust them.
 
   To draw the picture again, run this in PowerShell from the top folder of the repo:
@@ -18,24 +18,25 @@
     body {
       width: 1200px;
       height: 630px;
-      padding: 0 96px;
       display: flex;
       flex-direction: column;
       justify-content: center;
       overflow: hidden;
       white-space: nowrap;
     }
-    .brand {
+    .brand { /* the name on a green bar, like a selected line in a terminal */
       margin: 0;
-      padding-bottom: 44px;
-      border-bottom: 4px dashed var(--border);
+      padding: 30px 96px 34px;
+      background: var(--accent);
+      color: var(--bg);
       font-size: 101px;
-      line-height: 1.2;
+      line-height: 122px;
     }
+    .brand::before { color: inherit; }
     .intro {
-      margin: 44px 0 0;
+      margin: 52px 96px 0;
       font-size: 58.4px;
-      line-height: 1.3;
+      line-height: 76px;
     }
     .intro::after { animation: none; } /* the cursor must not be caught mid-blink */
   </style>
