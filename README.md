@@ -1,9 +1,14 @@
 # The-Daily-Brief
 
-A tiny blog with no framework and no build step: HTML, CSS, JS and Markdown posts.
-A small Cloudflare Worker stands in front of it and guards the door: it blocks bad robots,
-catches scanners with decoys and an endless maze, counts every robot, and adds strict
-security headers.
+My personal blog: plain HTML, CSS, JavaScript and Markdown, with a small guard at the door that keeps bad robots out.
+
+**[Read the blog](https://dailybrief.cc)** · **[See which robots came by](https://dailybrief.cc/bots/)**
+
+[![The home page in the dark theme: a short intro and a list of the latest posts](docs/home-dark.png)](https://dailybrief.cc)
+
+There is no framework and no build step. The guard is a Cloudflare Worker, a small program that sees
+every request before the site does. It blocks bad robots, sends scanners to fake pages and an endless
+maze, counts every robot, and adds strict security headers.
 
 ```
 dailybrief/        the public site (only files in here are served)
